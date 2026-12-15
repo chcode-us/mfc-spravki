@@ -10,23 +10,32 @@
     />
     <title>МФЦ — Оформление справок</title>
     <link rel="icon" href="./assets/mark.svg" />
-    <link rel="stylesheet" href="./style.css?v=5" />
-    <script defer src="./assets/icons.js?v=5"></script>
-    <script defer src="./cloud.js?v=5"></script>
-    <script defer src="./store.js?v=5"></script>
-    <script defer src="./workplace.js?v=5"></script>
-    <link rel="stylesheet" href="./workplace.css?v=5" />
-    <link rel="stylesheet" href="./portal.css?v=5" />
+    <style>
+      #preloader{position:fixed;inset:0;z-index:200;background:#faf8f6;display:grid;place-items:center;transition:opacity .3s ease; font-family:Arial,sans-serif;color:#352b29}
+      #preloader>div{text-align:center}#preloader img{width:64px;height:64px}#preloader strong{display:block;font-size:26px;margin:18px 0 8px}#preloader p{color:#746963;font-size:14px}
+      #preloader.leaving{opacity:0;pointer-events:none}@media(prefers-reduced-motion:reduce){#preloader{transition:none}}@media print{#preloader{display:none!important}}
+    </style>
+    <link rel="stylesheet" href="./style.css?v=6" />
+    <script defer src="./assets/icons.js?v=6"></script>
+    <script defer src="./cloud.js?v=6"></script>
+    <script defer src="./store.js?v=6"></script>
+    <script defer src="./workplace.js?v=6"></script>
+    <link rel="stylesheet" href="./workplace.css?v=6" />
+    <link rel="stylesheet" href="./portal.css?v=6" />
     <script defer src="./assets/qrcode.js"></script>
     <script defer src="./assets/jsQR.js"></script>
-    <script defer src="./portal.js?v=5"></script>
-    <script defer src="./verify.js?v=5"></script>
-    <script defer src="./app.js?v=5"></script>
+    <script defer src="./portal.js?v=6"></script>
+    <script defer src="./verify.js?v=6"></script>
+    <link rel="stylesheet" href="./experience.css?v=6" />
+    <script defer src="./experience.js?v=6"></script>
+    <script defer src="./backup.js?v=6"></script>
+    <script defer src="./app.js?v=6"></script>
   </head>
   <body>
+    <div id="preloader" role="status" aria-live="polite"><div><img src="./assets/mark.svg" alt=""><strong>МФЦ · Оформление справок</strong><p>Подготавливаем рабочее место…</p><p>Если загрузка затянулась, обновите страницу.</p></div></div>
     <div id="app"></div>
     <dialog id="modal"></dialog>
     <div id="notice" role="status"></div>
-    <noscript>Для работы системы включите JavaScript в браузере.</noscript>
+    <noscript><style>#preloader{display:none}</style>Для работы системы включите JavaScript в браузере.</noscript>
   </body>
 </html>

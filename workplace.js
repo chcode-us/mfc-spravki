@@ -1,6 +1,6 @@
 "use strict";
 
-const release = "2.0.0";
+const release = "2.1.0";
 let lastActive = Date.now();
 let activeDraft = null;
 let draftFailed = false;
@@ -42,7 +42,7 @@ async function authenticate(d) {
     throw err;
   } finally {
     app.inert = false;
-    screen.remove();
+    await dismissLoader(screen);
   }
 }
 
@@ -282,6 +282,7 @@ function restoreValues(d) {
     activeDraft = { id: uid() };
     notify("Шаблон изменился. Проверьте перенесённые поля, исходная запись сохранена.");
   }
+  updateNumberPreview();
 }
 function resumeDraft(id) {
   const d = personal("draft:" + id, null);
@@ -409,6 +410,9 @@ function exportCSV() {
       "Окно",
       "Статус",
       "Способ подписания",
+      "Причина аннулирования",
+      "Последняя печать",
+      "Количество печатей",
     ],
     ...rows.map((r) => [
       r.id,
@@ -419,8 +423,11 @@ function exportCSV() {
       r.applicant,
       r.name,
       r.desk,
-      r.status,
+      recordStatus(r),
       modeName(r),
+      r.revocationReason || "",
+      r.printedAt ? new Date(r.printedAt).toLocaleString("ru-RU") : "",
+      r.printCount || 0,
     ]),
   ]
     .map((row) => row.map(quote).join(";"))
@@ -576,7 +583,7 @@ window.addEventListener("beforeunload", (event) => {
   }
 });
 document.addEventListener("keydown", (event) => {
-  if (!me || modal.open) return;
+  if (!me || modal.open || writing || navigationPending || document.querySelector(".loading")) return;
   if ((event.ctrlKey || event.metaKey) && event.code === "KeyS" && $("#issue")) {
     event.preventDefault();
     saveDraft(true);
@@ -633,18 +640,18 @@ function nextMissing() {
         .flatMap((tr) => Array.from(tr.querySelectorAll("input")))
         .find((el) => !el.value.trim());
       if (cell) {
-        cell.focus();
+        focusError(cell);
         return;
       }
       if (!started.length && block.querySelector("h3 b")) {
         if (!rows.length) block.querySelector("[data-action=row]").click();
-        block.querySelector("input").focus();
+        focusError(block.querySelector("input"));
         return;
       }
     } else {
       const input = block.querySelector("input,select");
       if (input && (!input.validity.valid || (input.required && !input.value.trim()))) {
-        input.focus();
+        focusError(input);
         return;
       }
     }

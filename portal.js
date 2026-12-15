@@ -50,7 +50,7 @@ function belongs(r, id, pins) {
     case "all":
       return true;
     case "mine":
-      return r.staff === me.id;
+      return belongsToMe(r);
     case "pin":
       return pins.has(r.id);
     case "online":
@@ -87,9 +87,9 @@ function portalView() {
    <aside>
     ${admin() ? btn("nav", "Шаблоны", "files", "primary", "templates") : btn("nav", "Оформить справку", "file-plus-2", "primary", "issue")}
     ${btn("verify", "Проверить QR", "qr", "scan-button")}<div id="sections">${portalSidebar()}</div>
-    ${admin() && localStorage.getItem(key) ? btn("legacy", "Перенос архива", "upload") : ""}<div class="transfer">
+    ${admin() && localStorage.getItem(key) ? btn("legacy", "Перенос локальной базы", "upload") : ""}<div class="transfer">
      <h3>Обмен данными</h3>
-     ${admin() ? btn("import", "Импорт JSON", "upload", "plain") : ""}${btn("export", "Экспорт JSON", "download", "plain")}${btn("csv", "Экспорт CSV", "file-spreadsheet", "plain")}
+     ${admin() ? btn("backup", "Резервная копия базы", "save", "plain") + btn("import", "Импорт JSON", "upload", "plain") : ""}${btn("export", "Экспорт реестра JSON", "download", "plain")}${btn("csv", "Экспорт CSV", "file-spreadsheet", "plain")}
      <input type="file" id="file" accept=".json,application/json" hidden>
     </div>
    </aside>
@@ -110,7 +110,7 @@ function portalView() {
     <div class="panel filters" id="advanced" hidden>
      <div class="filter-grid">
       ${pick("type", "Тип справки", Array.from(docs).sort())}${pick("staff", "Сотрудник", names)}
-      ${pick("status", "Статус", ["Выдана", "Аннулирована"])}
+      ${pick("status", "Статус", ["Оформлена", "Распечатана", "Аннулирована", ["Выдана", "Все действующие"]])}
       <label>Выдана с<input type="date" id="date"></label><label>По дату<input type="date" id="until"></label>
       ${pick("signFilter", "Способ подписания", [
         ["paper", "На бумаге"],
@@ -194,7 +194,7 @@ function portalCards(rows) {
       <button class="rec-title" data-action="view" data-id="${e(r.id)}">${e(r.template.title)}</button>
       <div class="rec-person">${icon("user-round", 18)}<span>${e(r.applicant)}</span></div>
       <div class="rec-meta">${icon("calendar-days", 17)}<time>${dateRU(r.date)}</time><i></i>${icon(online(r) ? "online" : "pen", 18)}${modeName(r)}</div>
-      <div class="rec-handler"><span>${e(r.name)}</span><time>${new Date(r.created).toLocaleString("ru-RU")}</time></div><div class="rec-footer">${badge(r.status)}<div class="actions tight">${ib("view", "Открыть бланк", "eye", r.id)}${recordButtons(r)}</div></div>
+      <div class="rec-handler"><span>${e(r.name)}</span><time>${new Date(r.created).toLocaleString("ru-RU")}</time></div><div class="rec-footer">${badge(recordStatus(r))}<div class="actions tight">${ib("view", "Открыть бланк", "eye", r.id)}${recordButtons(r)}</div></div>
     </article>`,
       )
       .join("") +

@@ -82,6 +82,9 @@ function parseRecords(source) {
         new Date(r.created).toISOString() === r.created,
     );
     ensure(/^[\p{L}\d._-]{1,80}$/u.test(r.id) && ["Выдана", "Аннулирована"].includes(r.status));
+    ensure(r.revocationReason === undefined || (string(r.revocationReason) && r.revocationReason.length <= 1000));
+    ensure(r.printedAt === undefined || (string(r.printedAt) && !Number.isNaN(Date.parse(r.printedAt))));
+    ensure(r.printCount === undefined || (Number.isSafeInteger(r.printCount) && r.printCount >= 0));
     ensure(
       strings(r.office, ["name", "address", "contacts", "details", "post", "head"]) &&
         strings(t, ["num", "code", "group", "body", "title", "id"]) &&

@@ -44,15 +44,18 @@ let page,
 function notify(msg, error = false) {
   const el = $("#notice");
   el.className = error ? "error" : "ok";
+  el.setAttribute("role", error ? "alert" : "status");
   el.textContent = msg;
   clearTimeout(timer);
   timer = setTimeout(() => (el.className = ""), 4200);
 }
 function show(title, html, wide = false) {
   modal.className = wide ? "wide" : "";
-  modal.innerHTML = `<div class="heading"><h2>${e(title)}</h2>${ib("close", "Закрыть", "x")}</div>` + html;
+  modal.setAttribute("aria-labelledby", "modal-title");
+  modal.innerHTML = `<div class="heading"><h2 id="modal-title">${e(title)}</h2>${ib("close", "Закрыть", "x")}</div>` + html;
   if (!modal.open) modal.showModal();
   modal.scrollTop = 0;
+  animateContent(modal);
 }
 function confirmBox(title, body, ok, action) {
   confirmAction = action;
@@ -65,6 +68,10 @@ function login() {
   modal.close();
   modal.replaceChildren();
   current = editing = confirmAction = activeDraft = lastQuery = null;
+  pendingDatabaseImport = previewRecord = null;
+  printMode = "a4";
+  clearTimeout(reservationTimer);
+  reservationSerial++;
   draftFailed = false;
   $("#notice").className = "";
   $("#notice").textContent = "";
@@ -112,13 +119,14 @@ function navigate(to) {
  )}</span><span><strong>${e(me.name.split(" ").slice(0, 2).join(" "))}</strong><small>${roles[me.role]}${me.desk ? " · Окно " + e(me.desk) : ""}</small></span>${icon("chevron-down", 15)}</button>${ib("exit", "Выйти из системы", "log-out")}</div></div></header>
  <main id="main" class="wrap"></main><footer class="wrap"><span>${icon("hard-drive", 16)}<span id="connection">Общий реестр</span> · Версия ${release}</span>${btn("help", "Помощь", "circle-help", "plain")}</footer>`;
   screens[page][2]();
+  animateContent();
   window.scrollTo(0, 0);
 }
 function help() {
   show(
     "Помощь",
     `<h3>Вход в систему</h3><p>Используйте логин и пароль от администратора. После перезагрузки страницы нужно войти заново. Для смены пользователя нажмите значок выхода в верхнем меню.</p>
- <h3>Оформление и печать</h3><p>Найдите справку по номеру, названию или коду. Заполните обязательные поля и нажмите «Оформить справку». Для сохранения файла нажмите «Печать / PDF» и выберите «Сохранить как PDF» в окне печати.</p>
+ <h3>Оформление и печать</h3><p>Найдите справку по номеру, названию или коду. Заполните обязательные поля и нажмите «Оформить справку». Номер резервируется при заполнении. Перед печатью выберите полный A4, половину A4 или отдельный A5. Для PDF выберите «Сохранить как PDF» в окне печати, масштаб 100%, без колонтитулов. После закрытия диалога подтвердите успешную печать или сохранение файла. Отмена печати не меняет статус.</p>
  <h3>Рабочее место</h3><p>Нажмите звёздочку на карточке для добавления в избранное. Черновики сохраняются во время ввода. Для смены пароля нажмите на своё имя. После 15 минут бездействия потребуется повторный вход.</p>
  <p>Клавиша / переводит курсор в поиск. Ctrl + S сохраняет черновик. Esc закрывает просмотр или возвращает к каталогу.</p>
  <h3>МоиДокументы и QR-код</h3><p>Для сверки откройте «Проверить QR» и загрузите фото кода или вставьте ссылку. По случайному коду система покажет статус в общей базе. Доступ к бланку требует входа. Сравните текст с реестром. Онлайн-отметка не заменяет электронную подпись.</p>
@@ -292,6 +300,7 @@ function fill(id) {
  ${heading(t.title, t.num + " · " + t.code + " · " + t.group)}
  <form id="issue" class="panel" autocomplete="off">
  <div class="form-meta"><div><button type="button" class="progress-link" data-action="missing" title="К следующему незаполненному полю"><span id="progress"></span>${icon("arrow-right", 15)}</button><progress id="completion" aria-label="Заполнение формы" max="1"></progress></div><div class="save-state">${icon("check-check", 17)}<span id="saved">Автосохранение включено</span></div></div>
+ <div class="number-reservation">Уникальный номер справки<strong id="number-preview" aria-live="polite">Резервируем номер…</strong><small>Номер закреплён за этим черновиком. Дата и данные сотрудника подставлены автоматически.</small></div>
  <div class="form-title"><h3>Данные справки</h3>${t.anonymous ? "" : btn("choose-person", "Заявитель из архива", "user-round-search", "plain red")}</div><div class="grid">
  ${field(t.anonymous ? "Внутренний код" : "ФИО заявителя", "applicant", "", "text", 'required minlength="2"', t.anonymous ? "Без указания ФИО" : "Фамилия Имя Отчество")}
  ${field("Дата выдачи", "date", day(), "date", 'required min="1900-01-01" max="2200-12-31"')}
@@ -300,6 +309,8 @@ function fill(id) {
  <div class="bottom actions issue-actions">${btn("store-draft", "Сохранить черновик", "save", "plain")}${btn("inspect", "Предпросмотр", "eye")}${submit("Оформить справку", "file-check-2")}</div></form></div>`;
   updateOptions();
   progress();
+  updateNumberPreview();
+  animateContent();
   window.scrollTo(0, 0);
 }
 async function issue(data, confirmed = false) {
@@ -349,6 +360,8 @@ async function issue(data, confirmed = false) {
       return;
     }
   }
+  return busyTask("Формирование документа и генерация PDF…", async () => {
+  await reserveNumber();
   await flushDraft();
   ensure(!draftFailed, "Сохраните черновик ещё раз.");
   const result = await write("issue", {
@@ -366,6 +379,7 @@ async function issue(data, confirmed = false) {
   clearIssuedDraft();
   await preview(r, true);
   notify("Справка сохранена в «МоиДокументы»");
+  });
 }
 function paper(r) {
   const { office: o, template: t } = r;
@@ -402,7 +416,7 @@ function paper(r) {
     </section>
     <div class="serial"><strong>№ ${e(r.id)}</strong><span>Форма ${e(t.code)}</span><time>${dateRU(r.date)}</time></div>
     <h2>СПРАВКА</h2><h3 class="subject">${e(title)}</h3>
-    ${r.status === "Аннулирована" ? '<h2 class="red">АННУЛИРОВАНА</h2>' : ""}
+    ${r.status === "Аннулирована" ? '<h2 class="red">АННУЛИРОВАНА</h2><p>Причина: ' + e(r.revocationReason || "Не указана в прежней версии") + '</p>' : ""}
     ${contents}
     <div class="paper-foot">
       <div class="signature">${signatureBlock(r)}<div>Рег. код · ${e(t.num)}</div></div>
@@ -417,6 +431,8 @@ async function preview(r, fresh = false) {
   const hash = r.checksum || actual;
   if (!fresh) previousY = window.scrollY;
   const main = $("#main");
+  previewRecord = r;
+  $("#preview")?.remove();
   if (!fresh) $("#archive").hidden = true;
   else main.replaceChildren();
   const section = document.createElement("section");
@@ -424,6 +440,8 @@ async function preview(r, fresh = false) {
   section.innerHTML = `<div class="heading">${btn(fresh ? "nav" : "return", "МоиДокументы", "arrow-left", "plain", "archive")}
  <div class="actions">${btn("verify-record", "Сверить QR", "qr", "", r.id)}${btn("copy-number", "Копировать номер", "copy", "", r.id)}${!admin() && r.status === "Выдана" && db.templates.some((t) => t.id === r.template.id && t.num === r.template.num && !!t.anonymous === !!r.template.anonymous) ? btn("repeat", "Создать на основе", "files", "", r.id) : ""}${fresh ? btn("nav", "Новая справка", "plus", "", "issue") : ""}${btn("print", "Печать / PDF", "printer", "primary")}</div></div>${actual !== hash ? '<p class="warn">Контрольная сумма записи изменилась. Проверьте источник данных.</p>' : ""}${paper(r)}`;
   main.append(section);
+  section.querySelector(".heading").insertAdjacentHTML("afterend", printControls() + `<div class="record-lifecycle">${lifecycleInfo(r)}</div>`);
+  applyPrintMode();
   window.scrollTo(0, 0);
 }
 function pick(id, title, pairs) {
@@ -437,7 +455,7 @@ function archive() {
   renderArchive();
 }
 const badge = (s) =>
-  `<span class="badge ${["Аннулирована", "Заблокирован"].includes(s) ? "off" : ""}">${e(s)}</span>`;
+  `<span class="badge ${["Аннулирована", "Заблокирован"].includes(s) ? "off" : s === "Распечатана" ? "printed" : ""}">${e(s)}</span>`;
 function registry(rows, manage) {
   const pins = new Set(pinned());
   return `<div class="table-wrap scroll"><table><thead><tr><th>Номер и дата выдачи</th><th>Справка</th><th>Заявитель</th><th>Сотрудник</th><th>Статус</th><th>Действия</th></tr></thead><tbody>${rows
@@ -445,7 +463,7 @@ function registry(rows, manage) {
       (r) => `
  <tr><td><button class="link" data-action="view" data-id="${e(r.id)}" title="${e(r.id)}">${e(shortNumber(r))}</button><small>${dateRU(r.date)} · ${modeName(r)}</small></td>
  <td>${e(r.template.title)}<small>${e(r.template.num)} · ${e(r.template.code)}</small></td>
- <td data-label="Заявитель">${e(r.applicant)}</td><td data-label="Сотрудник">${e(r.name)}<small>Создана ${new Date(r.created).toLocaleString("ru-RU")}</small></td><td>${badge(r.status)}</td>
+ <td data-label="Заявитель">${e(r.applicant)}</td><td data-label="Сотрудник">${e(r.name)}<small>Создана ${new Date(r.created).toLocaleString("ru-RU")}</small></td><td>${badge(recordStatus(r))}</td>
  <td><div class="actions tight">${manage ? pinButton(r, pins) : ""}${ib("view", "Просмотреть", "eye", r.id)}${manage ? recordButtons(r) : ib("reprint", "Печать / PDF", "printer", r.id)}</div></td></tr>`,
     )
     .join("")}</tbody></table></div>`;
@@ -462,8 +480,8 @@ function filtered() {
         (!val("staff") || r.name === val("staff")) &&
         (!val("date") || r.date >= val("date")) &&
         (!val("until") || r.date <= val("until")) &&
-        (!onlyMine || r.staff === me.id) &&
-        (!val("status") || r.status === val("status")) &&
+        (!onlyMine || belongsToMe(r)) &&
+        (!val("status") || recordStatus(r) === val("status") || (val("status") === "Выдана" && r.status === "Выдана")) &&
         matches(
           val("search"),
           r.id,
@@ -473,6 +491,9 @@ function filtered() {
           r.template.num,
           r.template.code,
           r.template.group,
+          r.name,
+          r.desk,
+          r.revocationReason || "",
         ),
     )
     .sort(
@@ -563,6 +584,7 @@ function stats() {
     ) +
     `<div class="metrics">${[
       ["Выдано сегодня", issued.filter((r) => r.date === day()).length],
+      ["За 7 дней", issued.filter((r) => { const start = new Date(); start.setDate(start.getDate() - 6); return r.date >= day(start) && r.date <= day(); }).length],
       ["Выдано всего", issued.length],
       ["Аннулировано", rows.length - issued.length],
       ["Активные сотрудники", db.users.filter((u) => !u.blocked && u.role === "operator").length],
@@ -751,6 +773,22 @@ document.addEventListener("submit", async (ev) => {
       case "passwordChange":
         await setPassword(d);
         break;
+      case "revoke": {
+        const r = db.records.find((r) => r.id === form.dataset.id);
+        ensure(r && d.reason.trim().length >= 3, "Укажите причину аннулирования");
+        modal.close();
+        try {
+          await busyTask("Аннулируем справку…", () => rpc("document", { op: "revoke", p: { id: r.id, previous: r.status, reason: d.reason.trim() } }));
+        } catch (error) {
+          revokePrompt(r);
+          $("#revoke [name=reason]").value = d.reason;
+          throw error;
+        }
+        await syncData();
+        archive();
+        notify("Справка аннулирована; причина сохранена в реестре");
+        break;
+      }
       case "issue":
         await issue(d);
         break;
@@ -802,23 +840,25 @@ document.addEventListener("change", (ev) => {
     ev.target.value = "";
   }
   if (ev.target.id === "file" && ev.target.files.length) {
-    importJSON(ev.target.files[0]).catch(report);
+    importDatabaseFile(ev.target.files[0]).catch(report);
     ev.target.value = "";
   }
 });
 function recordAction(id, del) {
   const r = db.records.find((r) => r.id === id);
+  if (!del && r.status === "Выдана") return revokePrompt(r);
   const status = r.status === "Выдана" ? "Аннулирована" : "Выдана";
-  const title = del ? "Удалить" : status === "Выдана" ? "Аннулировать" : "Восстановить";
+  const title = del ? "Удалить" : status === "Аннулирована" ? "Аннулировать" : "Восстановить";
   confirmBox(
     title + " справку?",
     r.id + (del ? ". Восстановить запись можно будет только из резервной копии." : ""),
     title,
     async () => {
-      await write(del ? "delete" : status === "Аннулирована" ? "revoke" : "restore", {
+      await busyTask(del ? "Удаляем запись…" : "Восстанавливаем справку…", () => (del ? write("delete", {
         id,
         previous: r.status,
-      });
+      }) : rpc("document", { op: "restore", p: { id, previous: r.status } })));
+      if (!del) await syncData();
       archive();
       notify(del ? "Запись удалена" : "Статус изменён");
     },
@@ -845,11 +885,11 @@ document.addEventListener("click", async (ev) => {
   const b = ev.target.closest("button[data-action]");
   if (!b) return;
   const { action: a, id } = b.dataset;
-  if ($("#issue")?.dataset.busy || writing) return;
+  if ($("#issue")?.dataset.busy || writing || navigationPending) return;
   try {
     switch (a) {
       default:
-        await workAction(a, id);
+        if (!(await backupAction(a, id))) await workAction(a, id);
         break;
       case "eye": {
         const pass = $("#pass"),
@@ -886,9 +926,7 @@ document.addEventListener("click", async (ev) => {
         login();
         break;
       case "nav":
-        await flushDraft();
-        await syncData();
-        navigate(id);
+        await openScreen(id);
         break;
       case "back":
         await flushDraft();
@@ -926,21 +964,25 @@ document.addEventListener("click", async (ev) => {
         break;
       case "view":
       case "reprint": {
-        await syncData();
-        const r = db.records.find((r) => r.id === id);
-        ensure(r, "Документ удалён. Обновите реестр.");
-        if (page === "stats") navigate("archive");
-        await preview(r);
-        if (a === "reprint") window.print();
+        await busyTask("Подготавливаем бланк…", async () => {
+          await syncData();
+          const r = db.records.find((r) => r.id === id);
+          ensure(r, "Документ удалён. Обновите реестр.");
+          if (page === "stats") navigate("archive");
+          await preview(r);
+        });
+        if (a === "reprint") notify("Выберите формат бланка и нажмите «Печать / PDF»");
         break;
       }
       case "return":
         $("#preview").remove();
         $("#archive").hidden = false;
+        previewRecord = null;
+        animateContent();
         window.scrollTo(0, previousY);
         break;
       case "print":
-        window.print();
+        await printDocument();
         break;
       case "delete":
       case "cancel":
@@ -994,3 +1036,4 @@ window.addEventListener("pageshow", (event) => {
 });
 login();
 checkFragment();
+finishBoot();

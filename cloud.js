@@ -15,6 +15,7 @@ const messages = {
   login: "Логин занят или пароль не соответствует требованиям.",
   cleanup: "Доступ закрыт. Проверьте удаление учётной записи в Supabase Auth.",
   conflict: "Данные изменились. Обновите список сотрудников.",
+  restore: "Перенос не выполнен. Проверьте копию и совпадения логинов. Существующие данные сохранены.",
 };
 async function request(path, data, token, method = "POST") {
   let response;
@@ -238,6 +239,10 @@ window.addEventListener("beforeunload", (ev) => {
 async function journal() {
   const items = await rpc("read", { scope: "audit" });
   const names = {
+    "prepare-print": "Подготовка печати / PDF",
+    printed: "Подтверждена печать / PDF",
+    backup: "Резервная копия базы",
+    "restore-database": "Восстановление базы",
     issue: "Выдача",
     import: "Импорт",
     delete: "Удаление",
@@ -257,7 +262,7 @@ async function journal() {
       items
         .map(
           (x) =>
-            `<tr><td>${new Date(x.ts).toLocaleString("ru-RU")}</td><td>${e(x.name)}</td><td>${e(names[x.action] || x.action)}</td><td>${e(db.users.find((u) => u.id === x.target)?.name || x.target || "—")}</td></tr>`,
+            `<tr><td>${new Date(x.ts).toLocaleString("ru-RU")}</td><td>${e(x.name)}</td><td>${e(names[x.action] || x.action)}</td><td>${e(db.users.find((u) => u.id === x.target)?.name || x.target || "—")}${x.details?.reason ? '<small>' + e(x.details.reason) + '</small>' : ""}${x.details?.mode ? '<small>Формат: ' + e(x.details.mode) + '</small>' : ""}</td></tr>`,
         )
         .join("") +
       "</tbody></table></div>",
@@ -266,7 +271,24 @@ async function journal() {
 }
 async function migrateLocal() {
   ensure(admin());
-  const old = JSON.parse(localStorage.getItem(key));
-  ensure(old && old.records?.length, "В прежнем архиве этого браузера нет справок.");
-  await importJSON(new Blob([JSON.stringify({ format: "mfc-archive-1", records: old.records })]));
+  const raw = localStorage.getItem(key);
+  ensure(raw, "В этом браузере нет прежней локальной базы.");
+  // Сохраняем исходную строку без преобразования; ключ v1 никогда не удаляется.
+  try { if (!localStorage.getItem(key + "-original")) localStorage.setItem(key + "-original", raw); } catch { /* оригинал остаётся в ключе v1 */ }
+  const original = JSON.parse(raw);
+  const browserStorage = {};
+  const items = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const name = localStorage.key(i);
+    if (!name.startsWith(key + ":")) continue;
+    browserStorage[name] = localStorage.getItem(name);
+    for (const user of original.users || []) {
+      const prefix = key + ":" + user.id + ":";
+      if (name.startsWith(prefix)) {
+        try { items.push({ owner: user.id, item: name.slice(prefix.length), value: JSON.parse(browserStorage[name]) }); } catch { /* исходная строка включена в копию */ }
+      }
+    }
+  }
+  downloadData("МФЦ-локальный-оригинал-" + day() + ".json", { format: "mfc-local-original-1", original, browserStorage });
+  await importDatabaseFile(new Blob([JSON.stringify({ format: "mfc-database-2", records: original.records || [], users: original.users || [], templates: original.templates || [], offices: original.offices || [], personal: items, legacy: true })]));
 }

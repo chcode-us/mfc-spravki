@@ -38,10 +38,10 @@ Deno.serve(async (req) => {
       !Array.isArray(access.members)
     )
       return reply(403);
-    const { action, id, details = {}, password } = await req.json();
-    if (!["add", "edit", "block", "unblock", "remove"].includes(action))
+    const { action, id, details = {}, password, data: snapshot } = await req.json();
+    if (!["add", "edit", "block", "unblock", "remove", "restore"].includes(action))
       return reply(400);
-    if (action !== "add" && !access.members.includes(id)) return reply(403);
+    if (action !== "add" && action !== "restore" && !access.members.includes(id)) return reply(403);
     if (
       id === user.id &&
       (action !== "edit" || details.role !== "admin" || password)
@@ -53,6 +53,33 @@ Deno.serve(async (req) => {
       options,
     );
     const admin = service.auth.admin;
+    if (action === "restore") {
+      if (snapshot?.format !== "mfc-database-2" || !Array.isArray(snapshot.users) || snapshot.users.length > 500 || !Array.isArray(snapshot.records) || !Array.isArray(snapshot.templates) || new TextEncoder().encode(JSON.stringify(snapshot)).length > 10485760) return reply(400, "MFC_INPUT");
+      const { data: current, error: readError } = await client.rpc("mfc_read");
+      if (readError || current?.role !== "admin" || !Array.isArray(current.users)) return reply(403);
+      const created: string[] = [];
+      const mapping: Record<string, string> = {};
+      try {
+        const logins = new Set<string>();
+        const ids = new Set<string>();
+        for (const profile of snapshot.users) {
+          if (typeof profile.id !== "string" || profile.id.length > 240 || !/^[a-z0-9][a-z0-9_-]{2,39}$/.test(profile.login) || !["admin", "operator"].includes(profile.role) || ![profile.name, profile.job, profile.desk].every((v) => typeof v === "string" && v.length <= 240) || !profile.name.trim() || !profile.job.trim() || logins.has(profile.login) || ids.has(profile.id)) throw Error("input");
+          logins.add(profile.login); ids.add(profile.id);
+          const exists = current.users.find((u: {login: string}) => u.login === profile.login);
+          if (exists) { mapping[profile.id] = exists.id; continue; }
+          const { data, error } = await admin.createUser({ email: profile.login + "@staff.example.com", password: crypto.randomUUID() + crypto.randomUUID(), email_confirm: true });
+          if (error || !data.user) throw Error("account");
+          created.push(data.user.id);
+          mapping[profile.id] = data.user.id;
+        }
+        const { data, error } = await service.rpc("mfc_restore_database", { actor_id: user.id, p: snapshot, mapping });
+        if (error) throw Error("database");
+        return Response.json(data, { status: 200, headers });
+      } catch {
+        for (const member of created) await admin.deleteUser(member);
+        return reply(409, "restore");
+      }
+    }
     let member = id;
     if (action === "add" || action === "edit") {
       if (
