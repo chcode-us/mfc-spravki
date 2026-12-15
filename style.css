@@ -340,42 +340,6 @@ input[type="checkbox"] {
   margin-top: 7px;
   border-radius: 11px;
 }
-.divider {
-  display: flex;
-  gap: 16px;
-  align-items: center;
-  color: #82858d;
-  font-size: 14px;
-  margin: 32px 0 21px;
-}
-.divider:before,
-.divider:after {
-  content: "";
-  background: var(--line);
-  height: 1px;
-  flex: 1;
-}
-.quick {
-  display: flex;
-  gap: 14px;
-}
-.quick button {
-  flex: 1;
-  min-height: 51px;
-  font-size: 14px;
-  font-weight: 550;
-  gap: 10px;
-  padding: 8px;
-}
-.quick button svg {
-  color: var(--red);
-  width: 21px;
-  height: 21px;
-}
-.quick button:hover {
-  background: #fff7f6;
-  border-color: #e4a6a6;
-}
 .footnote,
 footer span {
   display: flex;
@@ -958,13 +922,6 @@ dialog .heading {
     max-width: 38vw;
     font-size: 16px;
   }
-  .quick {
-    gap: 8px;
-  }
-  .quick button {
-    gap: 6px;
-    font-size: 13px;
-  }
   .signin h2 {
     font-size: 31px;
   }
@@ -1042,16 +999,6 @@ dialog .heading {
     justify-content: center;
     margin: 32px auto 0;
     font-size: 12px;
-  }
-  .divider {
-    margin: 25px 0 17px;
-  }
-  .quick button {
-    font-size: 13px;
-    padding: 6px;
-  }
-  .quick button svg {
-    width: 18px;
   }
   .wrap {
     width: 92%;
@@ -1148,9 +1095,6 @@ dialog .heading {
   }
 }
 @media (max-width: 365px) {
-  .quick {
-    flex-direction: column;
-  }
   .editor-row {
     grid-template-columns: minmax(0, 1fr);
   }

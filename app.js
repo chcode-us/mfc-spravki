@@ -63,6 +63,8 @@ function confirmBox(title, body, ok, action) {
 }
 function login() {
   modal.close();
+  modal.replaceChildren();
+  current = editing = confirmAction = null;
   document.title = "Вход в систему · МФЦ";
   app.innerHTML = `<main class="login">
  <section class="cover">${logo}<div class="intro"><h1>Оформление<br>справок</h1><p>Информационная система для сотрудников<br class="desktop"> многофункциональных центров</p></div></section>
@@ -74,16 +76,6 @@ function login() {
  <label class="inline"><input name="remember" type="checkbox" ${localStorage.getItem(key + "-login") ? "checked" : ""}>Запомнить логин</label>
  <button class="primary" type="submit">Войти ${icon("arrow-right", 20)}</button>
  </form>
- ${
-   db.users.some((u) => u.quick && !u.blocked)
-     ? `<div class="divider">Быстрый вход</div><div class="quick">${db.users
-         .filter((u) => u.quick && !u.blocked)
-         .map((u) =>
-           btn("quick", roles[u.role], u.role === "admin" ? "shield-check" : "user-round", "", u.id),
-         )
-         .join("")}</div>`
-     : ""
- }
  </div><div class="footnote">${icon("hard-drive", 16)}Данные хранятся в этом браузере</div></section></main>`;
 }
 const screens = {
@@ -115,16 +107,10 @@ function navigate(to) {
   screens[page][2]();
   window.scrollTo(0, 0);
 }
-function enter(u) {
-  ensure(u && !u.blocked, "Доступ к учётной записи закрыт");
-  me = u;
-  sessionStorage.setItem(key, u.id);
-  navigate();
-}
 function help() {
   show(
     "Помощь",
-    `<h3>Вход в систему</h3><p>Используйте логин и пароль от администратора или выберите доступную роль для быстрого входа. Для смены пользователя нажмите значок выхода в верхнем меню.</p>
+    `<h3>Вход в систему</h3><p>Используйте логин и пароль от администратора. После перезагрузки страницы нужно войти заново. Для смены пользователя нажмите значок выхода в верхнем меню.</p>
  <h3>Оформление и печать</h3><p>Найдите справку по номеру, названию или коду. Заполните обязательные поля и нажмите «Оформить справку». Для сохранения файла нажмите «Печать / PDF» и выберите «Сохранить как PDF» в окне печати.</p>
  <h3>Где хранятся данные</h3><p>Архив и настройки доступны только в этом браузере. Очистка данных сайта удалит их. Для переноса записей используйте экспорт и импорт JSON в разделе «МоиДокументы».</p>
  <p class="warn">Локальные роли не защищают от доступа через настройки браузера. Не вводите реальные персональные данные.</p>`,
@@ -528,7 +514,6 @@ function editUser(id) {
  ${select("Роль", "role", Object.entries(roles), u.role, me.id === id ? "disabled" : "required")}
  ${field("Логин", "login", u.login, "text", 'required minlength="3" pattern="[^\\s]+" autocomplete="off"')}
  ${field(id ? "Новый пароль" : "Пароль", "password", "", "password", (id ? "" : "required ") + 'minlength="6" autocomplete="new-password"', id ? "Оставить прежний" : "От 6 символов")}</div>
- ${u.quick ? "<p>При сохранении изменений быстрый вход для этой записи отключится. Убедитесь, что знаете пароль.</p>" : ""}
  <div class="actions bottom">${btn("close", "Отмена")}${submit("Сохранить")}</div></form>`,
     true,
   );
@@ -539,7 +524,7 @@ async function saveUser(d, id) {
   const auth = password ? await credentials(password) : {};
   await change("admin", (next) => {
     const u = next.users.find((u) => u.id === id);
-    if (u) Object.assign(u, inputs, auth, { quick: false });
+    if (u) Object.assign(u, inputs, auth);
     else next.users.push({ ...inputs, ...auth, id: uid() });
   });
   navigate("users");
@@ -683,10 +668,13 @@ document.addEventListener("submit", async (ev) => {
     switch (form.id) {
       case "login": {
         const u = db.users.find((u) => norm(u.login) === norm(d.login));
-        ensure(u && u.hash === (await hash(d.password, u.salt)), "Неверный логин или пароль");
+        const verified = u && d.password && u.hash === (await hash(d.password, u.salt));
+        const active = verified && read().users.find((item) => item.id === u.id && item.hash === u.hash && item.login === u.login);
+        ensure(active && !active.blocked, "Неверный логин или пароль либо доступ закрыт");
         if (d.remember) localStorage.setItem(key + "-login", d.login);
         else localStorage.removeItem(key + "-login");
-        enter(u);
+        me = active;
+        navigate();
         break;
       }
       case "issue":
@@ -797,11 +785,7 @@ document.addEventListener("click", async (ev) => {
         modal.close();
         await confirmAction();
         break;
-      case "quick":
-        enter(db.users.find((u) => u.id === id && u.quick));
-        break;
       case "exit":
-        sessionStorage.removeItem(key);
         me = null;
         login();
         break;
@@ -898,6 +882,9 @@ document.addEventListener("click", async (ev) => {
     report(err);
   }
 });
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) location.reload();
+});
 window.addEventListener("storage", (ev) => {
   if (ev.key !== key && ev.key !== null) return;
   const fresh = read();
@@ -907,7 +894,6 @@ window.addEventListener("storage", (ev) => {
   }
   const u = fresh.users.find((x) => x.id === me?.id);
   if (me && (!u || u.blocked || me.hash !== u.hash || me.role !== u.role)) {
-    sessionStorage.removeItem(key);
     me = null;
     db = fresh;
     login();

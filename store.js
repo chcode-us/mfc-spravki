@@ -48,9 +48,11 @@ const initialOffices = [
   post,
   head,
 }));
-const demos = [
+const initialUsers = [
   {
     id: "operator",
+    salt: "49192ae24f312158fbab921a2431617dace5",
+    hash: "pjFhnJOXf4jkWUWcKKH496QF2b/krc528UY1gak/LfM=",
     name: "Иванова Анна Сергеевна",
     role: "operator",
     job: "Специалист МФЦ",
@@ -59,6 +61,8 @@ const demos = [
   },
   {
     id: "admin",
+    salt: "fce33f1576d1fd16f38a31d5de69ae60a253",
+    hash: "UCjIdTEi8nG7Coqrm6p3qMrKypenbyX9Ir/3h5MrgT0=",
     name: "Смирнов Алексей Игоревич",
     role: "admin",
     job: "Администратор системы",
@@ -95,19 +99,29 @@ async function credentials(password) {
   return { salt, hash: await hash(password, salt) };
 }
 async function init() {
-  db = read();
-  if (!db) {
-    const users = await Promise.all(
-      demos.map(async (u) => ({
-        ...u,
-        ...(await credentials(u.login === "admin" ? "admin123" : "mfc123")),
-        quick: true,
-      })),
-    );
-    db = read() || { templates: catalog, offices: initialOffices, users, records: [], rev: uid() };
+  // Старый идентификатор сеанса больше не даёт доступа к кабинету.
+  sessionStorage.removeItem(key);
+  me = null;
+  const load = () => {
+    db = read();
+    if (!db) {
+      db = { templates: catalog, offices: initialOffices, users: initialUsers, records: [], rev: uid() };
+    } else {
+      if (!db.users.some((u) => Object.hasOwn(u, "quick"))) return;
+      for (const user of db.users) {
+        const original = initialUsers.find((item) => item.id === user.id);
+        // Старый редактор отключал этот флаг при любом изменении учётной записи.
+        if (original && user.quick === true) {
+          user.salt = original.salt;
+          user.hash = original.hash;
+        }
+        delete user.quick;
+      }
+      db.rev = uid();
+    }
     localStorage.setItem(key, JSON.stringify(db));
-  }
-  me = db.users.find((u) => u.id === sessionStorage.getItem(key) && !u.blocked);
+  };
+  return navigator.locks ? navigator.locks.request(key, load) : load();
 }
 async function change(role, mutate) {
   const commit = () => {
