@@ -64,7 +64,10 @@ function confirmBox(title, body, ok, action) {
 function login() {
   modal.close();
   modal.replaceChildren();
-  current = editing = confirmAction = null;
+  current = editing = confirmAction = activeDraft = lastQuery = null;
+  draftFailed = false;
+  $("#notice").className = "";
+  $("#notice").textContent = "";
   document.title = "Вход в систему · МФЦ";
   app.innerHTML = `<main class="login">
  <section class="cover">${logo}<div class="intro"><h1>Оформление<br>справок</h1><p>Информационная система для сотрудников<br class="desktop"> многофункциональных центров</p></div></section>
@@ -76,10 +79,11 @@ function login() {
  <label class="inline"><input name="remember" type="checkbox" ${localStorage.getItem(key + "-login") ? "checked" : ""}>Запомнить логин</label>
  <button class="primary" type="submit">Войти ${icon("arrow-right", 20)}</button>
  </form>
- </div><div class="footnote">${icon("hard-drive", 16)}Данные хранятся в этом браузере</div></section></main>`;
+ </div><div class="footnote">${icon("hard-drive", 16)}Локальное хранилище <span>·</span> Версия ${release}</div></section></main>`;
 }
 const screens = {
   issue: ["Оформление", "file-plus-2", catalogPage],
+  drafts: ["Черновики", "file-clock", draftsPage],
   archive: ["МоиДокументы", "folder-open", archive],
   stats: ["Статистика", "chart-column", stats],
   users: ["Сотрудники", "users-round", usersPage],
@@ -89,21 +93,24 @@ const screens = {
 function navigate(to) {
   modal.close();
   if (!me) return login();
-  const tabs = admin() ? ["stats", "archive", "templates", "users", "offices"] : ["issue", "archive"];
+  const tabs = admin()
+    ? ["stats", "archive", "templates", "users", "offices"]
+    : ["issue", "drafts", "archive"];
   page = tabs.includes(to) ? to : tabs[0];
-  current = null;
+  current = activeDraft = lastQuery = null;
+  draftFailed = false;
   group = "";
   count = 12;
   document.title = screens[page][0] + " · МФЦ";
   app.innerHTML = `<header><div class="wrap">${logo}<nav>${tabs.map((k) => btn("nav", screens[k][0], screens[k][1], page === k ? "active" : "", k)).join("")}</nav>
- <div class="identity"><span class="avatar">${e(
+ <div class="identity"><button class="profile" data-action="profile" title="Моя учётная запись и смена пароля"><span class="avatar">${e(
    me.name
      .split(" ")
      .slice(0, 2)
      .map((s) => s[0])
      .join(""),
- )}</span><div><strong>${e(me.name.split(" ").slice(0, 2).join(" "))}</strong><small>${roles[me.role]}${me.desk ? " · Окно " + e(me.desk) : ""}</small></div>${ib("exit", "Выйти из системы", "log-out")}</div></div></header>
- <main id="main" class="wrap"></main><footer class="wrap"><span>${icon("hard-drive", 16)}Локальное хранилище браузера</span>${btn("help", "Помощь", "circle-help", "plain")}</footer>`;
+ )}</span><span><strong>${e(me.name.split(" ").slice(0, 2).join(" "))}</strong><small>${roles[me.role]}${me.desk ? " · Окно " + e(me.desk) : ""}</small></span>${icon("chevron-down", 15)}</button>${ib("exit", "Выйти из системы", "log-out")}</div></div></header>
+ <main id="main" class="wrap"></main><footer class="wrap"><span>${icon("hard-drive", 16)}Локальное хранилище · Версия ${release}</span>${btn("help", "Помощь", "circle-help", "plain")}</footer>`;
   screens[page][2]();
   window.scrollTo(0, 0);
 }
@@ -112,6 +119,8 @@ function help() {
     "Помощь",
     `<h3>Вход в систему</h3><p>Используйте логин и пароль от администратора. После перезагрузки страницы нужно войти заново. Для смены пользователя нажмите значок выхода в верхнем меню.</p>
  <h3>Оформление и печать</h3><p>Найдите справку по номеру, названию или коду. Заполните обязательные поля и нажмите «Оформить справку». Для сохранения файла нажмите «Печать / PDF» и выберите «Сохранить как PDF» в окне печати.</p>
+ <h3>Рабочее место</h3><p>Нажмите звёздочку на карточке для добавления в избранное. Черновики сохраняются во время ввода. Для смены пароля нажмите на своё имя. После 15 минут бездействия потребуется повторный вход.</p>
+ <p>Клавиша / переводит курсор в поиск. Ctrl + S сохраняет черновик. Esc закрывает просмотр или возвращает к каталогу.</p>
  <h3>Где хранятся данные</h3><p>Архив и настройки доступны только в этом браузере. Очистка данных сайта удалит их. Для переноса записей используйте экспорт и импорт JSON в разделе «МоиДокументы».</p>
  <p class="warn">Локальные роли не защищают от доступа через настройки браузера. Не вводите реальные персональные данные.</p>`,
   );
@@ -125,34 +134,34 @@ const matches = (q, ...terms) =>
 const more = (n) =>
   n > count ? `<div class="more">${btn("more", "Показать ещё · " + (n - count), "chevron-down")}</div>` : "";
 function catalogPage() {
-  $("#main").innerHTML =
-    heading(
-      admin() ? "Шаблоны справок" : "Оформление справки",
-      admin() ? "Управляйте видами справок, полями и текстом бланков" : "Выберите нужную справку из каталога",
-      admin() ? btn("template", "Добавить шаблон", "plus", "primary") : "",
-    ) +
-    `<div class="toolbar">${search("Поиск по названию, номеру или коду формы")}<div class="switches">${["", ...groups].map((g) => btn("group", g || "Все", "", "", g)).join("")}</div></div><div id="results"></div>`;
+  $("#main").innerHTML = catalogTop();
   renderCatalog();
 }
 function renderCatalog() {
+  const fav = admin() ? [] : favorites();
+  if ($("#num-favorites")) $("#num-favorites").textContent = fav.length;
+  $$(".density button").forEach((el) =>
+    el.setAttribute("aria-pressed", String((el.dataset.action === "list") === compact())),
+  );
   $$(".switches button").forEach((el) => el.classList.toggle("active", el.dataset.id === group));
   const list = db.templates.filter(
-    (t) => (!group || t.group === group) && matches($("#search").value, t.title, t.code, t.num, t.group),
+    (t) =>
+      (group === "Избранное" ? fav.includes(t.id) : !group || group === t.group) &&
+      matches($("#search").value, t.title, t.code, t.num, t.group),
   );
   $("#results").innerHTML =
-    `<div class="total">Найдено справок · ${list.length}</div><div class="cards">` +
+    `<div class="total">Найдено справок · ${list.length}</div><div class="cards ${compact() ? "compact" : ""}">` +
     list
       .slice(0, count)
-      .map(
-        (t) => `
- <button class="card g${groups.indexOf(t.group)}" data-action="${admin() ? "template" : "fill"}" data-id="${e(t.id)}">
- <span class="card-top"><span class="doc">${icon(["file-text", "clipboard-check", "shield-check"][groups.indexOf(t.group)], 22)}</span>${e(t.num)}<span class="trailing">${icon(admin() ? "pencil" : "arrow-right")}</span></span>
- <strong>${e(t.title)}</strong><small>${e(t.group)} · ${e(t.code)}</small></button>`,
-      )
+      .map((t) => formCard(t, fav.includes(t.id)))
       .join("") +
     "</div>" +
     more(list.length) +
-    (list.length ? "" : empty("Справки не найдены", "Измените запрос или выберите другую категорию"));
+    (list.length
+      ? ""
+      : group === "Избранное" && !fav.length
+        ? empty("В избранном пока нет справок", "Нажмите звёздочку на нужной справке в каталоге")
+        : empty("Справки не найдены", "Измените запрос или выберите другую категорию"));
 }
 function tableRow(f, row = []) {
   return (
@@ -272,27 +281,34 @@ function updateOptions() {
   }
 }
 function fill(id) {
-  ensure(!admin());
+  ensure(me && !admin());
+  lastQuery = { q: $("#search")?.value || "", group, count, y: window.scrollY };
+  activeDraft = { id: uid() };
+  draftFailed = false;
   current = db.templates.find((t) => t.id === id);
   const t = current;
   $("#main").innerHTML = `<div class="narrow">${btn("back", "Все справки", "arrow-left", "plain back")}
  ${heading(t.title, t.num + " · " + t.code + " · " + t.group)}
- <form id="issue" class="panel"><div class="grid">
+ <form id="issue" class="panel" autocomplete="off">
+ <div class="form-meta"><div><button type="button" class="progress-link" data-action="missing" title="К следующему незаполненному полю"><span id="progress"></span>${icon("arrow-right", 15)}</button><progress id="completion" aria-label="Заполнение формы" max="1"></progress></div><div class="save-state">${icon("check-check", 17)}<span id="saved">Автосохранение включено</span></div></div>
+ <div class="form-title"><h3>Данные справки</h3>${t.anonymous ? "" : btn("choose-person", "Заявитель из архива", "user-round-search", "plain red")}</div><div class="grid">
  ${field(t.anonymous ? "Внутренний код" : "ФИО заявителя", "applicant", "", "text", 'required minlength="2"', t.anonymous ? "Без указания ФИО" : "Фамилия Имя Отчество")}
  ${field("Дата выдачи", "date", day(), "date", 'required min="1900-01-01" max="2200-12-31"')}
  ${t.fields.map(inputFor).join("")}</div>
  <div class="staff">${icon("user-round")}<div>${e(me.name)}<small>${e(me.job)}${me.desk ? " · Окно " + e(me.desk) : ""}</small></div></div>
- <div class="bottom actions">${btn("back", "Отмена")}${submit("Оформить справку", "file-check-2")}</div></form></div>`;
+ <div class="bottom actions issue-actions">${btn("store-draft", "Сохранить черновик", "save", "plain")}${btn("inspect", "Предпросмотр", "eye")}${submit("Оформить справку", "file-check-2")}</div></form></div>`;
   updateOptions();
+  progress();
   window.scrollTo(0, 0);
 }
-async function issue(data) {
+async function issue(data, confirmed = false) {
   const vals = current.fields.map((f, i) => {
     if (f.type !== "table") return data["v" + i] ?? "";
     if ($("#v" + i).closest("[hidden]")) return [];
     const rows = $$("#v" + i + " tbody tr")
       .map((row) => Array.from(row.querySelectorAll("input"), (input) => input.value.trim()))
       .filter((row) => row.some(Boolean));
+    if ((f.required && !rows.length) || rows.some((row) => row.some((cell) => !cell))) nextMissing();
     ensure(!f.required || rows.length, "Заполните таблицу «" + f.name + "»");
     ensure(
       rows.every((row) => row.every(Boolean)),
@@ -310,8 +326,31 @@ async function issue(data) {
     ensure(!v[a] || !v[b] || v[a] <= v[b], "Проверьте последовательность дат «" + a + "» и «" + b + "»");
   }
   ensure(!v["Дата рождения"] || v["Дата рождения"] <= data.date, "Дата рождения позже даты выдачи");
+  if (!confirmed) {
+    const same = db.records.find(
+      (r) =>
+        r.status === "Выдана" &&
+        r.date === data.date &&
+        r.template.num === current.num &&
+        norm(r.applicant) === norm(data.applicant),
+    );
+    if (same) {
+      confirmBox(
+        "Возможная повторная выдача",
+        "На эту дату уже оформлена справка того же типа для «" +
+          same.applicant +
+          "». Номер " +
+          same.id +
+          ". Продолжить оформление второй справки?",
+        "Оформить ещё одну",
+        () => issue(data, true),
+      );
+      return;
+    }
+  }
   const r = createRecord(current, data.applicant, data.date, vals);
   await change("operator", (next) => next.records.unshift(r));
+  clearIssuedDraft();
   preview(r, true);
   notify("Справка сохранена в «МоиДокументы»");
 }
@@ -359,7 +398,7 @@ function preview(r, fresh = false) {
   const section = document.createElement("section");
   section.id = "preview";
   section.innerHTML = `<div class="heading">${btn(fresh ? "nav" : "return", "МоиДокументы", "arrow-left", "plain", "archive")}
- <div class="actions">${fresh ? btn("nav", "Новая справка", "plus", "", "issue") : ""}${btn("print", "Печать / PDF", "printer", "primary")}</div></div>${paper(r)}`;
+ <div class="actions">${btn("copy-number", "Копировать номер", "copy", "", r.id)}${!admin() && r.status === "Выдана" && db.templates.some((t) => t.id === r.template.id && t.num === r.template.num && !!t.anonymous === !!r.template.anonymous) ? btn("repeat", "Создать на основе", "files", "", r.id) : ""}${fresh ? btn("nav", "Новая справка", "plus", "", "issue") : ""}${btn("print", "Печать / PDF", "printer", "primary")}</div></div>${paper(r)}`;
   main.append(section);
   window.scrollTo(0, 0);
 }
@@ -367,15 +406,24 @@ function pick(id, title, pairs) {
   return `<label>${title}<select id="${id}">${options([["", "Все"], ...pairs])}</select></label>`;
 }
 function archive() {
+  onlyMine = false;
   const rows = db.records;
   const docs = new Map(rows.map((r) => [r.template.num, r.template.num + " · " + r.template.title]));
   const names = Array.from(new Set(rows.map((r) => r.name))).sort();
   $("#main").innerHTML =
-    `<section id="archive">${heading("МоиДокументы", "Архив оформленных справок", btn("import", "Импорт JSON", "upload") + btn("export", "Экспорт JSON", "download", "primary"))}
+    `<section id="archive">${heading("МоиДокументы", "Архив оформленных справок", btn("import", "Импорт JSON", "upload") + btn("csv", "Экспорт CSV", "file-spreadsheet") + btn("export", "Экспорт JSON", "download", "primary"))}
  <input type="file" id="file" accept=".json,application/json" hidden>
  <div class="panel filters">${search("Номер справки, ФИО, код или тип документа")}
  <div class="filter-grid">${pick("type", "Тип справки", Array.from(docs).sort())}${pick("staff", "Сотрудник", names)}
- <label>Дата выдачи<input type="date" id="date"></label>${pick("status", "Статус", ["Выдана", "Аннулирована"])}${btn("reset", "Сбросить", "x", "plain")}</div></div><div id="results"></div></section>`;
+ <label>Выдана с<input type="date" id="date"></label><label>По дату<input type="date" id="until"></label>${pick("status", "Статус", ["Выдана", "Аннулирована"])}</div>
+ <div class="archive-tools"><div class="actions">${btn("mine", "Только мои", "user-round", "plain")}${btn("period", "Сегодня", "", "plain", "1")}${btn("period", "7 дней", "", "plain", "7")}${btn("period", "30 дней", "", "plain", "30")}${btn("reset", "Сбросить", "x", "plain")}</div><select id="sort" aria-label="Сортировка">${options(
+   [
+     ["new", "Сначала новые"],
+     ["old", "Сначала старые"],
+     ["name", "По заявителю А–Я"],
+     ["issued", "По дате выдачи"],
+   ],
+ )}</select></div></div><div id="results"></div></section>`;
   renderArchive();
 }
 const badge = (s) =>
@@ -394,24 +442,42 @@ function registry(rows, manage) {
 }
 function filtered() {
   const val = (id) => $("#" + id).value;
-  return db.records.filter(
-    (r) =>
-      (!val("type") || r.template.num === val("type")) &&
-      (!val("staff") || r.name === val("staff")) &&
-      (!val("date") || r.date === val("date")) &&
-      (!val("status") || r.status === val("status")) &&
-      matches(
-        val("search"),
-        r.id,
-        r.applicant,
-        r.template.title,
-        r.template.num,
-        r.template.code,
-        r.template.group,
-      ),
-  );
+  return db.records
+    .filter(
+      (r) =>
+        (!val("type") || r.template.num === val("type")) &&
+        (!val("staff") || r.name === val("staff")) &&
+        (!val("date") || r.date >= val("date")) &&
+        (!val("until") || r.date <= val("until")) &&
+        (!onlyMine || r.staff === me.id) &&
+        (!val("status") || r.status === val("status")) &&
+        matches(
+          val("search"),
+          r.id,
+          r.applicant,
+          r.template.title,
+          r.template.num,
+          r.template.code,
+          r.template.group,
+        ),
+    )
+    .sort(
+      {
+        new: (a, b) => b.created.localeCompare(a.created),
+        old: (a, b) => a.created.localeCompare(b.created),
+        name: (a, b) => a.applicant.localeCompare(b.applicant, "ru"),
+        issued: (a, b) => b.date.localeCompare(a.date),
+      }[val("sort")],
+    );
 }
 function renderArchive() {
+  $("#archive [data-action=mine]").classList.toggle("active", onlyMine);
+  $("#date").max = $("#until").value;
+  $("#until").min = $("#date").value;
+  if ($("#date").value && $("#until").value && $("#until").value < $("#date").value) {
+    $("#results").innerHTML = empty("Проверьте даты", "Дата окончания раньше даты начала периода");
+    return;
+  }
   const rows = filtered();
   $("#results").innerHTML =
     `<div class="total">Записей · ${rows.length} из ${db.records.length}</div>` +
@@ -491,7 +557,7 @@ function stats() {
     ]
       .map(([k, v]) => `<div class="panel">${k}<h1>${v}</h1></div>`)
       .join("")}</div>
- <div class="grid">${breakdown("По сотрудникам", (r) => r.name)}${breakdown("По номерам справок", (r) => r.template.num + " · " + r.template.title)}</div><h2 class="journal">Последние выдачи</h2>` +
+ ${weekPanel(issued)}<div class="grid">${breakdown("По сотрудникам", (r) => r.name)}${breakdown("По номерам справок", (r) => r.template.num + " · " + r.template.title)}</div><h2 class="journal">Последние выдачи</h2>` +
     (rows.length ? registry(rows.slice(0, 5), false) : empty("В журнале пока нет записей"));
 }
 function usersPage() {
@@ -658,7 +724,7 @@ document.addEventListener("submit", async (ev) => {
   if (button) button.disabled = true;
   try {
     const d = Object.fromEntries(
-      Array.from(new FormData(form), ([k, v]) => [k, k === "password" ? v : v.trim()]),
+      Array.from(new FormData(form), ([k, v]) => [k, k.toLowerCase().endsWith("password") ? v : v.trim()]),
     );
     for (const input of form.querySelectorAll("[required]:enabled"))
       if (!input.value.trim()) {
@@ -667,16 +733,12 @@ document.addEventListener("submit", async (ev) => {
       }
     switch (form.id) {
       case "login": {
-        const u = db.users.find((u) => norm(u.login) === norm(d.login));
-        const verified = u && d.password && u.hash === (await hash(d.password, u.salt));
-        const active = verified && read().users.find((item) => item.id === u.id && item.hash === u.hash && item.login === u.login);
-        ensure(active && !active.blocked, "Неверный логин или пароль либо доступ закрыт");
-        if (d.remember) localStorage.setItem(key + "-login", d.login);
-        else localStorage.removeItem(key + "-login");
-        me = active;
-        navigate();
+        await authenticate(d);
         break;
       }
+      case "passwordChange":
+        await setPassword(d);
+        break;
       case "issue":
         await issue(d);
         break;
@@ -706,11 +768,15 @@ function renderResults() {
 }
 document.addEventListener("input", (ev) => {
   const el = ev.target;
-  if (el.id === "search" || el.closest(".filter-grid")) {
+  if (el.id === "person-search") renderPeople();
+  if (el.id === "search" || el.id === "sort" || el.closest(".filter-grid")) {
     count = 12;
     renderResults();
   }
-  if (el.closest("#issue") && el.tagName === "SELECT") updateOptions();
+  if (el.closest("#issue")) {
+    if (el.tagName === "SELECT") updateOptions();
+    saveDraft();
+  }
   if (el.name === "ftype")
     el.closest(".editor-row").querySelector(".variants").hidden = !["select", "table"].includes(el.value);
   if (el.name === "fname") {
@@ -748,13 +814,19 @@ async function userAction(id, del) {
   const action = del ? "Удалить" : u.blocked ? "Разблокировать" : "Заблокировать";
   confirmBox(
     action + " сотрудника?",
-    u.name + ". Ранее оформленные справки останутся в архиве.",
+    u.name +
+      ". Ранее оформленные справки останутся в архиве." +
+      (del ? " Личные черновики будут удалены." : ""),
     action,
     async () => {
       await change("admin", (next) => {
         if (del) next.users = next.users.filter((x) => x.id !== id);
         else next.users.find((x) => x.id === id).blocked = !u.blocked;
       });
+      if (del) {
+        const prefix = key + ":" + id + ":";
+        for (const k of Object.keys(localStorage)) if (k.startsWith(prefix)) localStorage.removeItem(k);
+      }
       usersPage();
       notify("Список сотрудников обновлён");
     },
@@ -766,6 +838,9 @@ document.addEventListener("click", async (ev) => {
   const { action: a, id } = b.dataset;
   try {
     switch (a) {
+      default:
+        await workAction(a, id);
+        break;
       case "eye": {
         const pass = $("#pass"),
           hidden = pass.type === "password";
@@ -782,8 +857,12 @@ document.addEventListener("click", async (ev) => {
         modal.close();
         break;
       case "confirm":
-        modal.close();
-        await confirmAction();
+        {
+          const callback = confirmAction;
+          confirmAction = null;
+          modal.close();
+          await callback();
+        }
         break;
       case "exit":
         me = null;
@@ -793,7 +872,7 @@ document.addEventListener("click", async (ev) => {
         navigate(id);
         break;
       case "back":
-        navigate("issue");
+        catalogBack();
         break;
       case "more":
         count += 12;
@@ -809,9 +888,11 @@ document.addEventListener("click", async (ev) => {
         break;
       case "row":
         $("#v" + id + " tbody").insertAdjacentHTML("beforeend", tableRow(current.fields[id]));
+        saveDraft();
         break;
       case "remove-row":
         b.closest("tr").remove();
+        saveDraft();
         break;
       case "import":
         $("#file").click();
@@ -886,6 +967,11 @@ window.addEventListener("pageshow", (event) => {
   if (event.persisted) location.reload();
 });
 window.addEventListener("storage", (ev) => {
+  if (me && ev.key?.startsWith(personalKey("draft:"))) {
+    if ($("#num-drafts")) $("#num-drafts").textContent = drafts().length;
+    if (page === "drafts" && !modal.open) draftsPage();
+    return;
+  }
   if (ev.key !== key && ev.key !== null) return;
   const fresh = read();
   if (!fresh) {
