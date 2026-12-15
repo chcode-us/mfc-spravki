@@ -87,9 +87,9 @@ function portalView() {
    <aside>
     ${admin() ? btn("nav", "Шаблоны", "files", "primary", "templates") : btn("nav", "Оформить справку", "file-plus-2", "primary", "issue")}
     ${btn("verify", "Проверить QR", "qr", "scan-button")}<div id="sections">${portalSidebar()}</div>
-    <div class="transfer">
+    ${admin() && localStorage.getItem(key) ? btn("legacy", "Перенос архива", "upload") : ""}<div class="transfer">
      <h3>Обмен данными</h3>
-     ${btn("import", "Импорт JSON", "upload", "plain")}${btn("export", "Экспорт JSON", "download", "plain")}${btn("csv", "Экспорт CSV", "file-spreadsheet", "plain")}
+     ${admin() ? btn("import", "Импорт JSON", "upload", "plain") : ""}${btn("export", "Экспорт JSON", "download", "plain")}${btn("csv", "Экспорт CSV", "file-spreadsheet", "plain")}
      <input type="file" id="file" accept=".json,application/json" hidden>
     </div>
    </aside>
@@ -228,7 +228,7 @@ function portalEmpty() {
   return `<div class="welcome-docs"><div class="welcome-icon">${icon("folder-open", 54)}</div>
     <h3>Здесь появятся оформленные справки</h3>
     <p>Открывайте бланки, закрепляйте важные документы и печатайте копии.</p>
-    ${btn("import", "Загрузить реестр JSON", "upload")}
+    ${admin() ? btn("import", "Загрузить реестр JSON", "upload") : ""}
    </div>
    <h3 class="quick-title">Быстрый доступ</h3><div class="portal-shortcuts">${quick
      .map(

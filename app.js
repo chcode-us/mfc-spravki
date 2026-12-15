@@ -79,7 +79,7 @@ function login() {
  <label class="inline"><input name="remember" type="checkbox" ${localStorage.getItem(key + "-login") ? "checked" : ""}>Запомнить логин</label>
  <button class="primary" type="submit">Войти ${icon("arrow-right", 20)}</button>
  </form>
- </div><div class="footnote">${icon("hard-drive", 16)}Локальное хранилище <span>·</span> Версия ${release}</div></section></main>`;
+ </div><div class="footnote">${icon("hard-drive", 16)}Общий реестр <span>·</span> Версия ${release}</div></section></main>`;
 }
 const screens = {
   issue: ["Оформление", "file-plus-2", catalogPage],
@@ -110,7 +110,7 @@ function navigate(to) {
      .map((s) => s[0])
      .join(""),
  )}</span><span><strong>${e(me.name.split(" ").slice(0, 2).join(" "))}</strong><small>${roles[me.role]}${me.desk ? " · Окно " + e(me.desk) : ""}</small></span>${icon("chevron-down", 15)}</button>${ib("exit", "Выйти из системы", "log-out")}</div></div></header>
- <main id="main" class="wrap"></main><footer class="wrap"><span>${icon("hard-drive", 16)}Локальное хранилище · Версия ${release}</span>${btn("help", "Помощь", "circle-help", "plain")}</footer>`;
+ <main id="main" class="wrap"></main><footer class="wrap"><span>${icon("hard-drive", 16)}<span id="connection">Общий реестр</span> · Версия ${release}</span>${btn("help", "Помощь", "circle-help", "plain")}</footer>`;
   screens[page][2]();
   window.scrollTo(0, 0);
 }
@@ -121,9 +121,9 @@ function help() {
  <h3>Оформление и печать</h3><p>Найдите справку по номеру, названию или коду. Заполните обязательные поля и нажмите «Оформить справку». Для сохранения файла нажмите «Печать / PDF» и выберите «Сохранить как PDF» в окне печати.</p>
  <h3>Рабочее место</h3><p>Нажмите звёздочку на карточке для добавления в избранное. Черновики сохраняются во время ввода. Для смены пароля нажмите на своё имя. После 15 минут бездействия потребуется повторный вход.</p>
  <p>Клавиша / переводит курсор в поиск. Ctrl + S сохраняет черновик. Esc закрывает просмотр или возвращает к каталогу.</p>
- <h3>МоиДокументы и QR-код</h3><p>Для сверки откройте «Проверить QR» и загрузите фото кода или вставьте ссылку. Система сравнит код с записью в текущем браузере. Проверяйте актуальность импортированного реестра и сравнивайте бумажный текст с бланком. Визуальная отметка «ПОДПИСАНО ОНЛАЙН» не является электронной подписью.</p>
- <h3>Где хранятся данные</h3><p>Архив и настройки доступны только в этом браузере. Очистка данных сайта удалит их. Для переноса записей используйте экспорт и импорт JSON в разделе «МоиДокументы».</p>
- <p class="warn">Локальные роли не защищают от доступа через настройки браузера. Не вводите реальные персональные данные.</p>`,
+ <h3>МоиДокументы и QR-код</h3><p>Для сверки откройте «Проверить QR» и загрузите фото кода или вставьте ссылку. По случайному коду система покажет статус в общей базе. Доступ к бланку требует входа. Сравните текст с реестром. Онлайн-отметка не заменяет электронную подпись.</p>
+<h3>Хранение данных</h3><p>Учётные записи, справки, настройки и личные черновики хранятся в Supabase. Дождитесь сохранения перед закрытием окна. Для импорта обратитесь к администратору.</p>
+<p class="warn">Не вводите реальные персональные данные до проверки условий их обработки и размещения.</p>`,
   );
 }
 const search = (placeholder) =>
@@ -349,14 +349,25 @@ async function issue(data, confirmed = false) {
       return;
     }
   }
-  const r = createRecord(current, data.applicant, data.date, vals, data.signature);
-  r.checksum = await fingerprint(r);
-  await change("operator", (next) => next.records.unshift(r));
+  await flushDraft();
+  ensure(!draftFailed, "Сохраните черновик ещё раз.");
+  const result = await write("issue", {
+    request: activeDraft.id,
+    updated: activeDraft.updated,
+    templateId: current.id,
+    template: current,
+    applicant: data.applicant,
+    date: data.date,
+    values: vals,
+    signature: data.signature,
+  });
+  const r = db.records.find((x) => x.id === result.id);
+  ensure(r, "Откройте реестр для сверки выдачи.");
   clearIssuedDraft();
   await preview(r, true);
   notify("Справка сохранена в «МоиДокументы»");
 }
-function paper(r, hash = null) {
+function paper(r) {
   const { office: o, template: t } = r;
   const data = new Map(
     special.map((k, i) => [k, e([r.applicant, dateRU(r.date), r.name, r.id, r.job, r.desk][i])]),
@@ -396,12 +407,12 @@ function paper(r, hash = null) {
     <div class="paper-foot">
       <div class="signature">${signatureBlock(r)}<div>Рег. код · ${e(t.num)}</div></div>
       <div class="paper-base"><div><strong>Оформил(а)</strong><small>${e(r.name)}<br>${e(r.job)}${r.desk ? " · Окно " + e(r.desk) : ""}</small></div>
-      ${qrBlock(r, hash)}</div>
+      ${qrBlock(r)}</div>
     </div></article>`;
 }
 async function preview(r, fresh = false) {
   const view = $("#main");
-  const actual = await fingerprint(r);
+  const actual = r.checksum ? await fingerprint(r) : null;
   if (!me || view !== $("#main")) return;
   const hash = r.checksum || actual;
   if (!fresh) previousY = window.scrollY;
@@ -411,7 +422,7 @@ async function preview(r, fresh = false) {
   const section = document.createElement("section");
   section.id = "preview";
   section.innerHTML = `<div class="heading">${btn(fresh ? "nav" : "return", "МоиДокументы", "arrow-left", "plain", "archive")}
- <div class="actions">${btn("verify-record", "Сверить QR", "qr", "", r.id)}${btn("copy-number", "Копировать номер", "copy", "", r.id)}${!admin() && r.status === "Выдана" && db.templates.some((t) => t.id === r.template.id && t.num === r.template.num && !!t.anonymous === !!r.template.anonymous) ? btn("repeat", "Создать на основе", "files", "", r.id) : ""}${fresh ? btn("nav", "Новая справка", "plus", "", "issue") : ""}${btn("print", "Печать / PDF", "printer", "primary")}</div></div>${actual !== hash ? '<p class="warn">Контрольная сумма записи изменилась. Проверьте источник данных.</p>' : ""}${paper(r, hash)}`;
+ <div class="actions">${btn("verify-record", "Сверить QR", "qr", "", r.id)}${btn("copy-number", "Копировать номер", "copy", "", r.id)}${!admin() && r.status === "Выдана" && db.templates.some((t) => t.id === r.template.id && t.num === r.template.num && !!t.anonymous === !!r.template.anonymous) ? btn("repeat", "Создать на основе", "files", "", r.id) : ""}${fresh ? btn("nav", "Новая справка", "plus", "", "issue") : ""}${btn("print", "Печать / PDF", "printer", "primary")}</div></div>${actual !== hash ? '<p class="warn">Контрольная сумма записи изменилась. Проверьте источник данных.</p>' : ""}${paper(r)}`;
   main.append(section);
   window.scrollTo(0, 0);
 }
@@ -490,7 +501,7 @@ function renderArchive() {
     : portalEmpty();
 }
 function exportJSON() {
-  const records = filtered();
+  const records = filtered().map(({ token, ...r }) => r);
   ensure(records.length, "Нет записей для экспорта");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(
@@ -502,6 +513,7 @@ function exportJSON() {
   notify("Экспортировано записей — " + records.length);
 }
 async function importJSON(file) {
+  ensure(admin(), "Импорт доступен администратору.");
   let records;
   try {
     ensure(file.size < 10 * 1024 * 1024);
@@ -521,11 +533,9 @@ async function importJSON(file) {
       ". Текущие записи сохранятся.",
     "Импортировать",
     async () => {
-      await change(null, (next) => {
-        next.records = [...fresh, ...next.records].sort((a, b) => b.created.localeCompare(a.created));
-      });
+      const result = await write("import", { records: fresh });
       archive();
-      notify("Реестр импортирован");
+      notify("Добавлено записей — " + result.count);
     },
   );
 }
@@ -546,7 +556,10 @@ function stats() {
     heading(
       "Статистика",
       "Журнал и показатели выдачи справок",
-      btn("nav", "Открыть архив", "folder-open", "primary", "archive"),
+      '<div class="actions">' +
+        btn("journal", "Журнал действий", "file-search") +
+        btn("nav", "Открыть архив", "folder-open", "primary", "archive") +
+        "</div>",
     ) +
     `<div class="metrics">${[
       ["Выдано сегодня", issued.filter((r) => r.date === day()).length],
@@ -577,8 +590,8 @@ function editUser(id) {
     `<form id="user" data-id="${e(id)}"><div class="grid">
  ${field("ФИО", "name", u.name)}${field("Должность", "job", u.job)}${field("Окно", "desk", u.desk, "text", "")}
  ${select("Роль", "role", Object.entries(roles), u.role, me.id === id ? "disabled" : "required")}
- ${field("Логин", "login", u.login, "text", 'required minlength="3" pattern="[^\\s]+" autocomplete="off"')}
- ${field(id ? "Новый пароль" : "Пароль", "password", "", "password", (id ? "" : "required ") + 'minlength="6" autocomplete="new-password"', id ? "Оставить прежний" : "От 6 символов")}</div>
+ ${field("Логин", "login", u.login, "text", 'required pattern="[a-zA-Z0-9][a-zA-Z0-9_\\-]{2,39}" title="Латиница, цифры, дефис или подчёркивание, от 3 до 40 знаков" autocomplete="off"', "Латиница и цифры")}
+ ${me.id === id ? "<p>Для смены пароля откройте свой профиль.</p>" : field(id ? "Новый пароль" : "Пароль", "password", "", "password", (id ? "" : "required ") + 'minlength="12" autocomplete="new-password"', id ? "Оставить прежний" : "От 12 символов")}</div>
  <div class="actions bottom">${btn("close", "Отмена")}${submit("Сохранить")}</div></form>`,
     true,
   );
@@ -586,12 +599,9 @@ function editUser(id) {
 async function saveUser(d, id) {
   ensure(!db.users.some((u) => u.id !== id && norm(u.login) === norm(d.login)), "Логин уже занят");
   const { password, ...inputs } = d;
-  const auth = password ? await credentials(password) : {};
-  await change("admin", (next) => {
-    const u = next.users.find((u) => u.id === id);
-    if (u) Object.assign(u, inputs, auth);
-    else next.users.push({ ...inputs, ...auth, id: uid() });
-  });
+  inputs.login = inputs.login.toLowerCase();
+  if (id === me.id) inputs.role = me.role;
+  await manageStaff(id ? "edit" : "add", id, inputs, password);
   navigate("users");
   notify("Учётная запись сохранена");
 }
@@ -695,7 +705,7 @@ async function saveTemplate(d) {
     fields,
   };
   validateTemplate(t);
-  await change("admin", (next) => {
+  await changeConfig("templates", (next) => {
     const i = next.templates.findIndex((x) => x.id === t.id);
     if (i === -1) next.templates.unshift(t);
     else next.templates[i] = t;
@@ -751,7 +761,7 @@ document.addEventListener("submit", async (ev) => {
         await saveTemplate(d);
         break;
       case "offices":
-        await change("admin", (next) =>
+        await changeConfig("offices", (next) =>
           next.offices.forEach((o, i) => Object.keys(o).forEach((k) => (o[k] = d[i + k]))),
         );
         notify("Настройки сохранены");
@@ -805,9 +815,9 @@ function recordAction(id, del) {
     r.id + (del ? ". Восстановить запись можно будет только из резервной копии." : ""),
     title,
     async () => {
-      await change("admin", (next) => {
-        if (del) next.records = next.records.filter((x) => x.id !== id);
-        else next.records.find((x) => x.id === id).status = status;
+      await write(del ? "delete" : status === "Аннулирована" ? "revoke" : "restore", {
+        id,
+        previous: r.status,
       });
       archive();
       notify(del ? "Запись удалена" : "Статус изменён");
@@ -825,14 +835,7 @@ async function userAction(id, del) {
       (del ? " Личные черновики будут удалены." : ""),
     action,
     async () => {
-      await change("admin", (next) => {
-        if (del) next.users = next.users.filter((x) => x.id !== id);
-        else next.users.find((x) => x.id === id).blocked = !u.blocked;
-      });
-      if (del) {
-        const prefix = key + ":" + id + ":";
-        for (const k of Object.keys(localStorage)) if (k.startsWith(prefix)) localStorage.removeItem(k);
-      }
+      await manageStaff(del ? "remove" : u.blocked ? "unblock" : "block", id);
       usersPage();
       notify("Список сотрудников обновлён");
     },
@@ -842,6 +845,7 @@ document.addEventListener("click", async (ev) => {
   const b = ev.target.closest("button[data-action]");
   if (!b) return;
   const { action: a, id } = b.dataset;
+  if ($("#issue")?.dataset.busy || writing) return;
   try {
     switch (a) {
       default:
@@ -870,14 +874,24 @@ document.addEventListener("click", async (ev) => {
           await callback();
         }
         break;
+      case "journal":
+        await journal();
+        break;
+      case "legacy":
+        await migrateLocal();
+        break;
       case "exit":
-        me = null;
+        await flushDraft();
+        endSession();
         login();
         break;
       case "nav":
+        await flushDraft();
+        await syncData();
         navigate(id);
         break;
       case "back":
+        await flushDraft();
         catalogBack();
         break;
       case "more":
@@ -912,7 +926,9 @@ document.addEventListener("click", async (ev) => {
         break;
       case "view":
       case "reprint": {
+        await syncData();
         const r = db.records.find((r) => r.id === id);
+        ensure(r, "Документ удалён. Обновите реестр.");
         if (page === "stats") navigate("archive");
         await preview(r);
         if (a === "reprint") window.print();
@@ -959,7 +975,10 @@ document.addEventListener("click", async (ev) => {
           editing.title + ". Архивные справки не изменятся.",
           "Удалить",
           async () => {
-            await change("admin", (next) => (next.templates = next.templates.filter((t) => t.id !== id)));
+            await changeConfig(
+              "templates",
+              (next) => (next.templates = next.templates.filter((t) => t.id !== id)),
+            );
             navigate("templates");
             notify("Шаблон удалён");
           },
@@ -973,39 +992,5 @@ document.addEventListener("click", async (ev) => {
 window.addEventListener("pageshow", (event) => {
   if (event.persisted) location.reload();
 });
-window.addEventListener("storage", (ev) => {
-  if (me && ev.key?.startsWith(personalKey("draft:"))) {
-    if ($("#num-drafts")) $("#num-drafts").textContent = drafts().length;
-    if (page === "drafts" && !modal.open) draftsPage();
-    return;
-  }
-  if (ev.key !== key && ev.key !== null) return;
-  const fresh = read();
-  if (!fresh) {
-    location.reload();
-    return;
-  }
-  const u = fresh.users.find((x) => x.id === me?.id);
-  if (me && (!u || u.blocked || me.hash !== u.hash || me.role !== u.role)) {
-    me = null;
-    db = fresh;
-    login();
-    notify("Права доступа изменились. Войдите заново.", true);
-  } else if (!me || (!$("#issue") && !$("#template") && !$("#offices") && !modal.open)) {
-    me = u;
-    db = fresh;
-    navigate(page);
-  } else notify("Данные изменились в другой вкладке. Обновите страницу перед сохранением.", true);
-});
-init()
-  .then(() => {
-    navigate();
-    checkFragment();
-  })
-  .catch((err) => {
-    app.innerHTML = empty(
-      "Не удалось открыть хранилище",
-      "Разрешите сайту хранить данные и откройте его по HTTPS или через localhost.",
-    );
-    console.error(err);
-  });
+login();
+checkFragment();

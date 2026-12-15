@@ -37,19 +37,19 @@ async function fingerprint(r) {
     .replaceAll("/", "_")
     .replace(/=+$/, "");
 }
-function verificationURL(id, hash) {
+function verificationURL(token) {
   const base = new URL("./", location.href);
-  base.hash = "verify=" + encodeURIComponent(id) + "~" + hash;
+  base.hash = "verify=" + token;
   return base.href;
 }
-function qrBlock(r, hash) {
-  if (!hash) return '<div class="qr-placeholder">QR-код появится после регистрации</div>';
+function qrBlock(r) {
+  if (!r.token) return '<div class="qr-placeholder">QR-код появится после регистрации</div>';
   const code = qrcode(0, "M");
-  code.addData(verificationURL(r.id, hash), "Byte");
+  code.addData(verificationURL(r.token), "Byte");
   code.make();
   return `<div class="paper-qr">${code.createSvgTag({ cellSize: 2, margin: 8, scalable: true })}
   <div><strong>Сверка с реестром</strong><small>Наведите камеру на QR-код или загрузите его фото в «МоиДокументы».</small>
-  <small>Код сверки · ${e(hash.slice(0, 12))}</small></div></div>`;
+  <small>Код сверки · ${e(r.token.slice(0, 8))}</small></div></div>`;
 }
 function verifyPrompt() {
   show(
@@ -87,71 +87,65 @@ function decodeLink(input) {
   }
   const base = new URL("./", location.href);
   if (link.origin !== base.origin || link.pathname !== base.pathname || link.search) return null;
-  const match = link.hash.match(/^#verify=([^~]+)~([a-zA-Z0-9_-]{43})$/);
-  if (!match) return null;
-  let id;
-  try {
-    id = decodeURIComponent(match[1]);
-  } catch {
-    return null;
-  }
-  if (!/^[\p{L}\d._-]{1,80}$/u.test(id)) return null;
-  return { id, hash: match[2] };
+  const code = link.hash.slice(8);
+  if (!link.hash.startsWith("#verify=")) return null;
+  if (/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(code)) return { code };
+  const match = code.match(/^([^~]+)~([a-zA-Z0-9_-]{43})$/);
+  return match ? { legacy: decodeURIComponent(match[1]), hash: match[2] } : null;
 }
 async function verifyLink(input) {
   const info = decodeLink(input);
-  ensure(info, "Некорректная ссылка. Используйте QR-код из справки этой системы.");
-  const { id, hash } = info;
-  const r = db.records.find((row) => row.id === id);
+  ensure(info, "Ссылка не распознана. Используйте QR этой системы.");
   const viewer = me;
-  if (!viewer) {
+  if (info.legacy && !viewer) {
     show(
-      "Сверка по QR-коду",
-      `<div class="check-state">${icon("qr", 48)}<h3>Справка № ${e(id)}</h3>
-      <p>${r ? "Войдите, чтобы сверить документ с записью в этом браузере." : "Записи в этом браузере нет. Подтвердить подлинность нельзя. Для сверки откройте ссылку на устройстве с реестром или загрузите фото QR-кода в «МоиДокументы» на этом устройстве после импорта реестра."}</p>
-      ${btn("close", "Ко входу", "arrow-right", "primary")}</div>`,
+      "Код прежней версии",
+      "<p>Для сверки старого бланка войдите с паролем. Потребуется перенести запись из прежнего архива.</p>" +
+        btn("close", "Ко входу", "arrow-right", "primary"),
     );
     return;
   }
-  const actual = r ? await fingerprint(r) : null;
-  if (me !== viewer) return;
-  const same = r && actual === hash && (!r.checksum || r.checksum === actual);
-  const [title, message, state] = !r
-    ? [
-        "Записи нет в этом браузере",
-        "Подтвердить подлинность нельзя. Для сверки нужен реестр, содержащий эту справку.",
-        "unknown",
-      ]
-    : !same
-      ? [
-          "Данные не совпадают",
-          "Контрольная сумма из QR-кода или записи отличается от расчётной. Проверьте источник документа.",
-          "invalid",
-        ]
-      : r.status === "Аннулирована"
-        ? ["Справка аннулирована", "В текущем реестре выдача аннулирована.", "invalid"]
-        : [
-            "Код совпадает с записью",
-            "Сравните бумажный документ с сохранённым бланком. Скопированный QR-код сам по себе не подтверждает подлинность бумаги.",
-            "valid",
-          ];
+  if (viewer) await syncData();
+  if (viewer?.id !== me?.id) return;
+  const row = me ? db.records.find((r) => (info.code ? r.token === info.code : r.id === info.legacy)) : null;
+  if (info.legacy && row)
+    ensure(
+      (await fingerprint(row)) === info.hash && (!row.checksum || row.checksum === info.hash),
+      "Контрольная сумма не совпадает с записью.",
+    );
+  const status = info.code
+    ? await request("/rest/v1/rpc/mfc_verify", { code: info.code })
+    : row?.status === "Аннулирована"
+      ? "revoked"
+      : row
+        ? "imported"
+        : null;
+  if (viewer?.id !== me?.id) return;
+  const [title, state, text] =
+    status === "issued"
+      ? ["Выдача зарегистрирована", "valid", "В общем реестре есть действующая запись."]
+      : status === "revoked"
+        ? ["Справка аннулирована", "invalid", "В общем реестре выдача аннулирована."]
+        : status === "imported"
+          ? [
+              "Запись перенесена",
+              "unknown",
+              "Источник — импортированный архив. Требуется дополнительная сверка.",
+            ]
+          : ["Запись не найдена", "unknown", "Сверить документ по этому коду не удалось."];
   show(
-    "Проверка документа",
-    `<div class="check-state ${state}">${icon(state === "valid" ? "circle-check" : state === "unknown" ? "file-search" : "circle-alert", 48)}
-   <h3>${title}</h3><p>№ ${e(id)}</p><p>${message}</p>
-   ${same ? `<div class="match-summary"><strong>${e(r.template.title)}</strong><small>${dateRU(r.date)} · ${e(r.status)}</small></div>` : ""}
-   <small>Источник — локальный реестр этого браузера. Сведения из импортированного файла могут устареть.</small>
-   <div class="actions bottom">${btn("verify", "Другой QR-код", "qr")}${same ? btn("matched", "Открыть бланк", "file-text", "primary", id) : btn("close", "Закрыть")}</div></div>`,
+    "Сверка с реестром",
+    `<div class="check-state ${state}">${icon(state === "valid" ? "circle-check" : state === "invalid" ? "circle-alert" : "file-search", 48)}
+ <h3>${title}</h3><p>${text}</p>
+ ${row && status ? `<div class="match-summary"><strong>${e(row.template.title)}</strong><small>№ ${e(row.id)} · ${dateRU(row.date)}</small></div>` : ""}
+ <small>Код подтверждает только статус записи в этой системе. Сравните текст с сохранённым бланком. Система не подключена к государственным реестрам.</small>
+ <div class="actions bottom">${viewer ? btn("verify", "Другой QR-код", "qr") : ""}${row && status ? btn("matched", "Открыть бланк", "file-text", "primary", row.id) : btn("close", viewer ? "Закрыть" : "Ко входу", "arrow-right", "primary")}</div></div>`,
   );
 }
 function checkFragment() {
   if (!location.hash.startsWith("#verify=")) return;
   const url = location.href;
   if (me) history.replaceState(null, "", location.pathname + location.search);
-  verifyLink(url).catch(() =>
-    show("Проверка документа", "<p>Ссылка не распознана. Отсканируйте QR-код ещё раз.</p>"),
-  );
+  verifyLink(url).catch((err) => show("Проверка документа", "<p>" + e(err.message) + "</p>"));
 }
-window.addEventListener("hashchange", () => {
-  if (db) checkFragment();
-});
+window.addEventListener("hashchange", checkFragment);

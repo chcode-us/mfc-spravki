@@ -12,64 +12,6 @@ const types = {
   table: "Таблица",
 };
 const special = ["Заявитель", "Дата выдачи", "Сотрудник", "Номер справки", "Должность", "Окно"];
-const initialOffices = [
-  [
-    "УО МФЦ №673106B",
-    "Центральная, д. 14, корп. 2",
-    "73",
-    "info@mfc673106b.ru",
-    "7",
-    "Заведующая отделением",
-    "Петрова Наталья Викторовна",
-  ],
-  [
-    "МФЦ Медицина №673106MED",
-    "Медицинская, д. 3",
-    "74",
-    "med@mfc673106med.ru",
-    "8",
-    "Руководитель медицинского отделения",
-    "Соколов Дмитрий Александрович",
-  ],
-  [
-    "МФЦ МВД №673106MBD",
-    "Полицейская, д. 1",
-    "75",
-    "mvd@mfc673106mbd.ru",
-    "9",
-    "Начальник отделения МФЦ МВД",
-    "Громов Игорь Сергеевич",
-  ],
-].map(([name, street, tel, email, n, post, head]) => ({
-  name,
-  address: "г. Новогорск, ул. " + street,
-  contacts: "+7 (800) 555-06-" + tel + "  ·  " + email,
-  details: "ИНН 770123456" + n + "  ·  ОГРН 102770012345" + (Number(n) - 1),
-  post,
-  head,
-}));
-const initialUsers = [
-  {
-    id: "operator",
-    salt: "49192ae24f312158fbab921a2431617dace5",
-    hash: "pjFhnJOXf4jkWUWcKKH496QF2b/krc528UY1gak/LfM=",
-    name: "Иванова Анна Сергеевна",
-    role: "operator",
-    job: "Специалист МФЦ",
-    desk: "04",
-    login: "operator",
-  },
-  {
-    id: "admin",
-    salt: "fce33f1576d1fd16f38a31d5de69ae60a253",
-    hash: "UCjIdTEi8nG7Coqrm6p3qMrKypenbyX9Ir/3h5MrgT0=",
-    name: "Смирнов Алексей Игоревич",
-    role: "admin",
-    job: "Администратор системы",
-    desk: "",
-    login: "admin",
-  },
-];
 const uid = () => crypto.randomUUID();
 const day = (d = new Date()) =>
   [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join(
@@ -77,78 +19,12 @@ const day = (d = new Date()) =>
   );
 const dateRU = (s) => s.split("-").reverse().join(".");
 const norm = (s) => s.toLowerCase().replaceAll("ё", "е").trim();
-const read = () => JSON.parse(localStorage.getItem(key));
 let db, me;
 function ensure(test, message = "Некорректный формат данных") {
   if (!test) throw new Error(message);
 }
-async function hash(password, salt) {
-  const enc = new TextEncoder();
-  const material = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, [
-    "deriveBits",
-  ]);
-  const value = await crypto.subtle.deriveBits(
-    { name: "PBKDF2", hash: "SHA-256", salt: enc.encode(salt), iterations: 210000 },
-    material,
-    256,
-  );
-  return btoa(String.fromCharCode(...new Uint8Array(value)));
-}
-async function credentials(password) {
-  const salt = uid();
-  return { salt, hash: await hash(password, salt) };
-}
-async function init() {
-  // Старый идентификатор сеанса больше не даёт доступа к кабинету.
-  sessionStorage.removeItem(key);
-  me = null;
-  const load = () => {
-    db = read();
-    if (!db) {
-      db = { templates: catalog, offices: initialOffices, users: initialUsers, records: [], rev: uid() };
-    } else {
-      if (!db.users.some((u) => Object.hasOwn(u, "quick"))) return;
-      for (const user of db.users) {
-        const original = initialUsers.find((item) => item.id === user.id);
-        // Старый редактор отключал этот флаг при любом изменении учётной записи.
-        if (original && user.quick === true) {
-          user.salt = original.salt;
-          user.hash = original.hash;
-        }
-        delete user.quick;
-      }
-      db.rev = uid();
-    }
-    localStorage.setItem(key, JSON.stringify(db));
-  };
-  return navigator.locks ? navigator.locks.request(key, load) : load();
-}
-async function change(role, mutate) {
-  const commit = () => {
-    const next = read();
-    ensure(next?.rev === db.rev, "Данные изменились в другой вкладке. Обновите страницу.");
-    const actor = next.users.find((u) => u.id === me?.id && !u.blocked);
-    ensure(actor && (!role || actor.role === role), "Нет прав на это действие");
-    mutate(next);
-    next.rev = uid();
-    try {
-      localStorage.setItem(key, JSON.stringify(next));
-    } catch {
-      throw Error("Не удалось сохранить данные. Проверьте свободное место в браузере.");
-    }
-    db = next;
-    me = next.users.find((u) => u.id === actor.id);
-  };
-  return navigator.locks ? navigator.locks.request(key, commit) : commit();
-}
 function createRecord(template, applicant, date, values, signature = "paper") {
-  const prefix = template.num.replace(/^МФЦ-/u, "");
-  const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-  let id;
-  do {
-    const suffix = Array.from(crypto.getRandomValues(new Uint8Array(8)), (n) => alphabet[n & 31]).join("");
-    id = prefix + "-" + date.slice(2, 4) + "-" + suffix;
-  } while (db.records.some((r) => r.id === id));
+  const id = "не присвоен";
   const { name, job, desk, id: staff } = me;
   return {
     id,
@@ -207,7 +83,7 @@ function parseRecords(source) {
     );
     ensure(/^[\p{L}\d._-]{1,80}$/u.test(r.id) && ["Выдана", "Аннулирована"].includes(r.status));
     ensure(
-      strings(r.office, Object.keys(initialOffices[0])) &&
+      strings(r.office, ["name", "address", "contacts", "details", "post", "head"]) &&
         strings(t, ["num", "code", "group", "body", "title", "id"]) &&
         groups.includes(t.group),
     );

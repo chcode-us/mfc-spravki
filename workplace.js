@@ -1,14 +1,11 @@
 "use strict";
 
-const release = "1.1.0";
+const release = "2.0.0";
 let lastActive = Date.now();
 let activeDraft = null;
 let draftFailed = false;
 let onlyMine = false;
 let lastQuery = null;
-const personalKey = (what) => key + ":" + me.id + ":" + what;
-const personal = (what, fallback) => JSON.parse(localStorage.getItem(personalKey(what))) ?? fallback;
-const remember = (what, value) => localStorage.setItem(personalKey(what), JSON.stringify(value));
 const timeRU = (date) => new Date(date).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
 const issuedToday = () =>
   db.records.filter((r) => r.staff === me.id && r.date === day() && r.status === "Выдана");
@@ -24,9 +21,9 @@ async function authenticate(d) {
   document.body.append(screen);
   const started = performance.now();
   try {
-    const u = db.users.find((u) => norm(u.login) === norm(d.login));
-    const verified = u && d.password && u.hash === (await hash(d.password, u.salt));
-    ensure(verified && !u.blocked, "Неверный логин или пароль либо доступ закрыт");
+    session = await authorize(d.login, d.password);
+    await syncData();
+    const u = me;
     screen.querySelector("p").textContent =
       u.role === "admin" ? "Открываем панель администратора…" : "Открываем рабочее место…";
     screen.classList.add("ready");
@@ -34,17 +31,15 @@ async function authenticate(d) {
       document.fonts.ready,
       new Promise((resolve) => setTimeout(resolve, Math.max(0, 950 - (performance.now() - started)))),
     ]);
-    db = read();
-    const active = db.users.find(
-      (x) => x.id === u.id && x.hash === u.hash && x.login === u.login && !x.blocked,
-    );
-    ensure(active, "Запись изменилась. Войдите заново.");
     if (d.remember) localStorage.setItem(key + "-login", d.login);
     else localStorage.removeItem(key + "-login");
-    me = active;
+
     lastActive = Date.now();
     navigate();
     checkFragment();
+  } catch (err) {
+    endSession();
+    throw err;
   } finally {
     app.inert = false;
     screen.remove();
@@ -58,26 +53,27 @@ function profile() {
     <h3>Смена пароля</h3>
     <form id="passwordChange">
     ${field("Текущий пароль", "currentPassword", "", "password", 'required autocomplete="current-password"')}
-    ${field("Новый пароль", "password", "", "password", 'required minlength="8" autocomplete="new-password"', "От 8 символов")}
+    ${field("Новый пароль", "password", "", "password", 'required minlength="12" autocomplete="new-password"', "От 12 символов")}
     ${field("Повторите пароль", "repeatPassword", "", "password", 'required autocomplete="new-password"')}
     <div class="bottom actions">${btn("close", "Отмена")}${submit("Сменить пароль", "key-round")}</div>
     </form>`,
   );
 }
 async function setPassword(d) {
-  ensure(me.hash === (await hash(d.currentPassword, me.salt)), "Текущий пароль неверен");
   ensure(d.password === d.repeatPassword, "Пароли не совпадают");
   ensure(d.password !== d.currentPassword, "Новый пароль совпадает с текущим");
-  const auth = await credentials(d.password);
-  await change(null, (next) =>
-    Object.assign(
-      next.users.find((u) => u.id === me.id),
-      auth,
-    ),
-  );
+  ensure(d.password.length >= 12 && new TextEncoder().encode(d.password).length <= 72, messages.password);
+  const proof = await authorize(me.login, d.currentPassword);
+  try {
+    await request("/auth/v1/user", { password: d.password }, proof.access_token, "PUT");
+  } finally {
+    await request("/auth/v1/logout?scope=local", {}, proof.access_token).catch(() => {});
+  }
+  endSession();
+  login();
   modal.close();
   modal.replaceChildren();
-  notify("Пароль изменён в этом браузере");
+  notify("Пароль изменён. Войдите заново.");
 }
 
 function clockLabel() {
@@ -176,10 +172,9 @@ function catalogBack() {
 
 // У каждого черновика отдельный ключ. Правки в разных вкладках не перезаписывают весь реестр.
 function drafts() {
-  const prefix = personalKey("draft:");
-  return Object.keys(localStorage)
-    .filter((k) => k.startsWith(prefix))
-    .map((k) => JSON.parse(localStorage.getItem(k)))
+  return Object.keys(personalData)
+    .filter((k) => k.startsWith("draft:"))
+    .map((k) => personalData[k])
     .filter(Boolean)
     .sort((a, b) => b.updated - a.updated);
 }
@@ -188,7 +183,7 @@ function draftsPage() {
   $("#main").innerHTML =
     heading(
       "Черновики",
-      "Сохранены в этом браузере для вашей учётной записи",
+      "Доступны только вам на всех рабочих местах",
       btn("nav", "Оформить справку", "plus", "primary", "issue"),
     ) +
     (items.length
@@ -250,22 +245,14 @@ function saveDraft(manual = false) {
   if (!$("#issue") || !activeDraft || !me) return;
   progress();
   const draft = snapshot();
-  const stored = personal("draft:" + draft.id, null);
-  if (activeDraft.updated && stored?.updated !== activeDraft.updated) {
-    draft.id = uid();
-    notify("Оригинал изменился в другой вкладке. Сохранена отдельная копия.");
-  }
-  try {
-    remember("draft:" + draft.id, draft);
-    draftFailed = false;
-    activeDraft = draft;
-    $("#saved").textContent = "Черновик сохранён · " + timeRU(draft.updated);
-    if (manual) notify("Черновик сохранён");
-  } catch {
-    draftFailed = true;
-    $("#saved").textContent = "Не удалось сохранить черновик";
-    notify("Недостаточно места в браузере. Освободите место перед выходом.", true);
-  }
+  const prior = pendingDraft?.prior ?? personalData["draft:" + draft.id]?.updated ?? null;
+  draft.updated = Math.max(Date.now(), (activeDraft.updated || 0) + 1);
+  pendingDraft = { draft, prior };
+  activeDraft = draft;
+  $("#saved").textContent = "Сохраняем в базе…";
+  clearTimeout(saveTimer);
+  if (manual) return flushDraft();
+  saveTimer = setTimeout(flushDraft, 550);
 }
 function restoreValues(d) {
   const fields = d.template ? d.template.fields : d.fields;
@@ -310,15 +297,14 @@ function resumeDraft(id) {
   $("#saved").textContent = "Черновик открыт · " + timeRU(d.updated);
 }
 function discardDraft(id) {
-  confirmBox("Удалить черновик?", "Незавершённая справка будет удалена из этого браузера.", "Удалить", () => {
-    localStorage.removeItem(personalKey("draft:" + id));
+  confirmBox("Удалить черновик?", "Незавершённая справка будет удалена из базы.", "Удалить", async () => {
+    await remember("draft:" + id, null);
     draftsPage();
     notify("Черновик удалён");
   });
 }
 function clearIssuedDraft() {
-  if (activeDraft?.updated && personal("draft:" + activeDraft.id, null)?.updated === activeDraft.updated)
-    localStorage.removeItem(personalKey("draft:" + activeDraft.id));
+  delete personalData["draft:" + activeDraft.id];
   activeDraft = null;
   draftFailed = false;
 }
@@ -460,7 +446,7 @@ async function workAction(action, id) {
       break;
     case "verify-record": {
       const row = db.records.find((r) => r.id === id);
-      await verifyLink(verificationURL(id, row.checksum || (await fingerprint(row))));
+      await verifyLink(verificationURL(row.token));
       break;
     }
     case "matched": {
@@ -486,6 +472,8 @@ async function workAction(action, id) {
       openToday();
       break;
     case "drafts":
+      await flushDraft();
+      await syncData();
       navigate("drafts");
       break;
     case "favorites":
@@ -504,7 +492,7 @@ async function workAction(action, id) {
       renderCatalog();
       break;
     case "store-draft":
-      saveDraft(true);
+      await saveDraft(true);
       break;
     case "discard":
       discardDraft(id);
@@ -560,7 +548,7 @@ async function workAction(action, id) {
 function checkActivity() {
   if (!me) return;
   if (Date.now() - lastActive >= 15 * 60 * 1000) {
-    me = null;
+    endSession();
     login();
     notify("Сеанс завершён после 15 минут бездействия");
   }
@@ -600,7 +588,7 @@ document.addEventListener("keydown", (event) => {
   }
   if (event.key === "Escape") {
     if ($("#preview")) $("#preview .heading button").click();
-    else if ($("#issue")) catalogBack();
+    else if ($("#issue")) flushDraft().then(catalogBack).catch(report);
     else if (event.target.id === "search") {
       $("#search").value = "";
       count = 12;
