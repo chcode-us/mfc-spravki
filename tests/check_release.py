@@ -41,7 +41,9 @@ def check(page, operator_password, admin_password, directory):
     for i, value in enumerate(["Пример 1", "01.01.2000", "Сын", "Пример 2", "02.02.2002", "Дочь"]):
         page.locator("tbody input").nth(i).fill(value)
     page.fill("[name=v2]", "3")
+    page.check('[name=signature][value=online]')
     click("inspect")
+    assert page.locator("dialog .online-mark").count() == 1
     assert "Пример 2" in page.locator("dialog").inner_text()
     assert page.evaluate("db.records.length") == 0
     click("close")
@@ -68,8 +70,14 @@ def check(page, operator_password, admin_password, directory):
     click("submit-issue")
     page.wait_for_selector("#preview")
     assert page.evaluate("db.records.length===1 && drafts().length===1")
+    assert page.locator("#preview .online-mark").count() == 1
+    assert page.locator("#preview .paper-qr svg").count() == 1
+    click("verify-record")
+    page.wait_for_selector("dialog .valid")
+    click("close")
     assert "Первая версия" in page.locator("#preview .paper").inner_text()
     click("repeat")
+    assert page.is_checked('[name=signature][value=paper]')
     page.click("#issue [type=submit]")
     page.wait_for_selector("dialog[open]")
     assert page.evaluate("db.records.length") == 1
@@ -78,7 +86,10 @@ def check(page, operator_password, admin_password, directory):
     assert page.evaluate("new Set(db.records.map(r=>r.id)).size") == 2
     click("nav", "issue")
     click("today")
+    assert page.locator("#archive .record").count() == 2
+    click("portal-table")
     assert page.locator("#archive tbody tr").count() == 2
+    click("portal-cards")
     for action, suffix in [("export", "json"), ("csv", "csv")]:
         with page.expect_download() as download:
             click(action)
@@ -90,7 +101,10 @@ def check(page, operator_password, admin_password, directory):
     assert page.locator("nav [data-id=drafts]").count() == 0
     assert page.locator(".days button:last-child strong").inner_text() == "2"
     page.click(".days button:last-child")
+    assert page.locator("#archive .record").count() == 2
+    click("portal-table")
     assert page.locator("#archive tbody tr").count() == 2
+    click("portal-cards")
     page.evaluate("lastActive=Date.now()-960000; checkActivity()")
     page.wait_for_selector("#login")
     assert not errors, errors

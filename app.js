@@ -8,9 +8,9 @@ const e = (v) =>
     /[&<>"']/g,
     (x) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[x],
   );
-const icon = (name, size = 19) =>
+const icon = (name, size = 20) =>
   name
-    ? `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`
+    ? `<svg width="${size}" height="${size}" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">${icons[name]}</svg>`
     : "";
 const btn = (action, title, ico = "", style = "", id = "") =>
   `<button type="button" class="${style}" data-action="${action}" data-id="${e(id)}">${icon(ico)}${e(title)}</button>`;
@@ -121,6 +121,7 @@ function help() {
  <h3>Оформление и печать</h3><p>Найдите справку по номеру, названию или коду. Заполните обязательные поля и нажмите «Оформить справку». Для сохранения файла нажмите «Печать / PDF» и выберите «Сохранить как PDF» в окне печати.</p>
  <h3>Рабочее место</h3><p>Нажмите звёздочку на карточке для добавления в избранное. Черновики сохраняются во время ввода. Для смены пароля нажмите на своё имя. После 15 минут бездействия потребуется повторный вход.</p>
  <p>Клавиша / переводит курсор в поиск. Ctrl + S сохраняет черновик. Esc закрывает просмотр или возвращает к каталогу.</p>
+ <h3>МоиДокументы и QR-код</h3><p>Для сверки откройте «Проверить QR» и загрузите фото кода или вставьте ссылку. Система сравнит код с записью в текущем браузере. Проверяйте актуальность импортированного реестра и сравнивайте бумажный текст с бланком. Визуальная отметка «ПОДПИСАНО ОНЛАЙН» не является электронной подписью.</p>
  <h3>Где хранятся данные</h3><p>Архив и настройки доступны только в этом браузере. Очистка данных сайта удалит их. Для переноса записей используйте экспорт и импорт JSON в разделе «МоиДокументы».</p>
  <p class="warn">Локальные роли не защищают от доступа через настройки браузера. Не вводите реальные персональные данные.</p>`,
   );
@@ -295,7 +296,7 @@ function fill(id) {
  ${field(t.anonymous ? "Внутренний код" : "ФИО заявителя", "applicant", "", "text", 'required minlength="2"', t.anonymous ? "Без указания ФИО" : "Фамилия Имя Отчество")}
  ${field("Дата выдачи", "date", day(), "date", 'required min="1900-01-01" max="2200-12-31"')}
  ${t.fields.map(inputFor).join("")}</div>
- <div class="staff">${icon("user-round")}<div>${e(me.name)}<small>${e(me.job)}${me.desk ? " · Окно " + e(me.desk) : ""}</small></div></div>
+ ${signatureChoice()}<div class="staff">${icon("user-round")}<div>${e(me.name)}<small>${e(me.job)}${me.desk ? " · Окно " + e(me.desk) : ""}</small></div></div>
  <div class="bottom actions issue-actions">${btn("store-draft", "Сохранить черновик", "save", "plain")}${btn("inspect", "Предпросмотр", "eye")}${submit("Оформить справку", "file-check-2")}</div></form></div>`;
   updateOptions();
   progress();
@@ -348,13 +349,14 @@ async function issue(data, confirmed = false) {
       return;
     }
   }
-  const r = createRecord(current, data.applicant, data.date, vals);
+  const r = createRecord(current, data.applicant, data.date, vals, data.signature);
+  r.checksum = await fingerprint(r);
   await change("operator", (next) => next.records.unshift(r));
   clearIssuedDraft();
-  preview(r, true);
+  await preview(r, true);
   notify("Справка сохранена в «МоиДокументы»");
 }
-function paper(r) {
+function paper(r, hash = null) {
   const { office: o, template: t } = r;
   const data = new Map(
     special.map((k, i) => [k, e([r.applicant, dateRU(r.date), r.name, r.id, r.job, r.desk][i])]),
@@ -381,24 +383,35 @@ function paper(r) {
       return '<div class="para">' + html + "</div>";
     })
     .join("");
+  const title = t.title.replace(/^справка\s+/iu, "");
   return `<article class="paper">
- <section><strong>Многофункциональный центр предоставления государственных и муниципальных услуг</strong>
- <h4>${e(o.name)}</h4><small>${e(o.address)} · ${e(o.contacts)}<br>${e(o.details)}</small></section>
- <h2>${e(t.title)}</h2><div class="serial">№ ${e(r.id)} от ${dateRU(r.date)}</div>
- ${r.status === "Аннулирована" ? '<h2 class="red">АННУЛИРОВАНА</h2>' : ""}
- ${contents}
- <div class="signature"><div>${e(o.post)}<br><strong>${e(o.head)}</strong></div><div>___________________<small>Подпись</small></div>
- <div>М.П.</div><div>Код формы · ${e(t.code)}</div>
- <small>Оформил(а) · ${e(r.name)}, ${e(r.job)}${r.desk ? " · Окно " + e(r.desk) : ""}<br>Рег. номер · ${e(t.num)} · Дата выдачи · ${dateRU(r.date)}</small></div></article>`;
+    <section class="letterhead">
+     <div class="letter-brand">${logo}<strong>Многофункциональный центр предоставления государственных и муниципальных услуг</strong></div>
+     <div class="letter-address"><strong>${e(o.name)}</strong><small>${e(o.address)}<br>${e(o.contacts)}<br>${e(o.details)}</small></div>
+    </section>
+    <div class="serial"><strong>№ ${e(r.id)}</strong><span>Форма ${e(t.code)}</span><time>${dateRU(r.date)}</time></div>
+    <h2>СПРАВКА</h2><h3 class="subject">${e(title)}</h3>
+    ${r.status === "Аннулирована" ? '<h2 class="red">АННУЛИРОВАНА</h2>' : ""}
+    ${contents}
+    <div class="paper-foot">
+      <div class="signature">${signatureBlock(r)}<div>Рег. код · ${e(t.num)}</div></div>
+      <div class="paper-base"><div><strong>Оформил(а)</strong><small>${e(r.name)}<br>${e(r.job)}${r.desk ? " · Окно " + e(r.desk) : ""}</small></div>
+      ${qrBlock(r, hash)}</div>
+    </div></article>`;
 }
-function preview(r, fresh = false) {
+async function preview(r, fresh = false) {
+  const view = $("#main");
+  const actual = await fingerprint(r);
+  if (!me || view !== $("#main")) return;
+  const hash = r.checksum || actual;
+  if (!fresh) previousY = window.scrollY;
   const main = $("#main");
   if (!fresh) $("#archive").hidden = true;
   else main.replaceChildren();
   const section = document.createElement("section");
   section.id = "preview";
   section.innerHTML = `<div class="heading">${btn(fresh ? "nav" : "return", "МоиДокументы", "arrow-left", "plain", "archive")}
- <div class="actions">${btn("copy-number", "Копировать номер", "copy", "", r.id)}${!admin() && r.status === "Выдана" && db.templates.some((t) => t.id === r.template.id && t.num === r.template.num && !!t.anonymous === !!r.template.anonymous) ? btn("repeat", "Создать на основе", "files", "", r.id) : ""}${fresh ? btn("nav", "Новая справка", "plus", "", "issue") : ""}${btn("print", "Печать / PDF", "printer", "primary")}</div></div>${paper(r)}`;
+ <div class="actions">${btn("verify-record", "Сверить QR", "qr", "", r.id)}${btn("copy-number", "Копировать номер", "copy", "", r.id)}${!admin() && r.status === "Выдана" && db.templates.some((t) => t.id === r.template.id && t.num === r.template.num && !!t.anonymous === !!r.template.anonymous) ? btn("repeat", "Создать на основе", "files", "", r.id) : ""}${fresh ? btn("nav", "Новая справка", "plus", "", "issue") : ""}${btn("print", "Печать / PDF", "printer", "primary")}</div></div>${actual !== hash ? '<p class="warn">Контрольная сумма записи изменилась. Проверьте источник данных.</p>' : ""}${paper(r, hash)}`;
   main.append(section);
   window.scrollTo(0, 0);
 }
@@ -407,44 +420,33 @@ function pick(id, title, pairs) {
 }
 function archive() {
   onlyMine = false;
-  const rows = db.records;
-  const docs = new Map(rows.map((r) => [r.template.num, r.template.num + " · " + r.template.title]));
-  const names = Array.from(new Set(rows.map((r) => r.name))).sort();
-  $("#main").innerHTML =
-    `<section id="archive">${heading("МоиДокументы", "Архив оформленных справок", btn("import", "Импорт JSON", "upload") + btn("csv", "Экспорт CSV", "file-spreadsheet") + btn("export", "Экспорт JSON", "download", "primary"))}
- <input type="file" id="file" accept=".json,application/json" hidden>
- <div class="panel filters">${search("Номер справки, ФИО, код или тип документа")}
- <div class="filter-grid">${pick("type", "Тип справки", Array.from(docs).sort())}${pick("staff", "Сотрудник", names)}
- <label>Выдана с<input type="date" id="date"></label><label>По дату<input type="date" id="until"></label>${pick("status", "Статус", ["Выдана", "Аннулирована"])}</div>
- <div class="archive-tools"><div class="actions">${btn("mine", "Только мои", "user-round", "plain")}${btn("period", "Сегодня", "", "plain", "1")}${btn("period", "7 дней", "", "plain", "7")}${btn("period", "30 дней", "", "plain", "30")}${btn("reset", "Сбросить", "x", "plain")}</div><select id="sort" aria-label="Сортировка">${options(
-   [
-     ["new", "Сначала новые"],
-     ["old", "Сначала старые"],
-     ["name", "По заявителю А–Я"],
-     ["issued", "По дате выдачи"],
-   ],
- )}</select></div></div><div id="results"></div></section>`;
+  scope = "all";
+  count = 12;
+  $("#main").innerHTML = portalView();
   renderArchive();
 }
 const badge = (s) =>
   `<span class="badge ${["Аннулирована", "Заблокирован"].includes(s) ? "off" : ""}">${e(s)}</span>`;
 function registry(rows, manage) {
+  const pins = new Set(pinned());
   return `<div class="table-wrap scroll"><table><thead><tr><th>Номер и дата выдачи</th><th>Справка</th><th>Заявитель</th><th>Сотрудник</th><th>Статус</th><th>Действия</th></tr></thead><tbody>${rows
     .map(
       (r) => `
- <tr><td><button class="link" data-action="view" data-id="${e(r.id)}">${e(r.id)}</button><small>${dateRU(r.date)}</small></td>
+ <tr><td><button class="link" data-action="view" data-id="${e(r.id)}" title="${e(r.id)}">${e(shortNumber(r))}</button><small>${dateRU(r.date)} · ${modeName(r)}</small></td>
  <td>${e(r.template.title)}<small>${e(r.template.num)} · ${e(r.template.code)}</small></td>
  <td data-label="Заявитель">${e(r.applicant)}</td><td data-label="Сотрудник">${e(r.name)}<small>Создана ${new Date(r.created).toLocaleString("ru-RU")}</small></td><td>${badge(r.status)}</td>
- <td><div class="actions tight">${ib("view", "Просмотреть", "eye", r.id)}${ib("reprint", "Печать / PDF", "printer", r.id)}
- ${manage && admin() ? (r.status === "Выдана" ? ib("cancel", "Аннулировать", "ban", r.id) : ib("cancel", "Восстановить", "undo-2", r.id)) + ib("delete", "Удалить", "trash-2", r.id) : ""}</div></td></tr>`,
+ <td><div class="actions tight">${manage ? pinButton(r, pins) : ""}${ib("view", "Просмотреть", "eye", r.id)}${manage ? recordButtons(r) : ib("reprint", "Печать / PDF", "printer", r.id)}</div></td></tr>`,
     )
     .join("")}</tbody></table></div>`;
 }
 function filtered() {
+  const pins = new Set(pinned());
   const val = (id) => $("#" + id).value;
   return db.records
     .filter(
       (r) =>
+        belongs(r, scope, pins) &&
+        (!val("signFilter") || val("signFilter") === (online(r) ? "online" : "paper")) &&
         (!val("type") || r.template.num === val("type")) &&
         (!val("staff") || r.name === val("staff")) &&
         (!val("date") || r.date >= val("date")) &&
@@ -454,6 +456,7 @@ function filtered() {
         matches(
           val("search"),
           r.id,
+          shortNumber(r),
           r.applicant,
           r.template.title,
           r.template.num,
@@ -471,6 +474,7 @@ function filtered() {
     );
 }
 function renderArchive() {
+  portalTools();
   $("#archive [data-action=mine]").classList.toggle("active", onlyMine);
   $("#date").max = $("#until").value;
   $("#until").min = $("#date").value;
@@ -479,16 +483,11 @@ function renderArchive() {
     return;
   }
   const rows = filtered();
-  $("#results").innerHTML =
-    `<div class="total">Записей · ${rows.length} из ${db.records.length}</div>` +
-    (rows.length
-      ? registry(rows.slice(0, count), true) + more(rows.length)
-      : db.records.length
-        ? empty("Совпадений нет", "Измените запрос или сбросьте фильтры")
-        : empty(
-            "В архиве пока нет справок",
-            "Оформите первую справку или импортируйте реестр в формате JSON",
-          ));
+  $("#results").innerHTML = rows.length
+    ? `<div class="result-info">Найдено · ${rows.length}</div>` +
+      (portalTable() ? registry(rows.slice(0, count), true) : portalCards(rows.slice(0, count))) +
+      more(rows.length)
+    : portalEmpty();
 }
 function exportJSON() {
   const records = filtered();
@@ -736,6 +735,9 @@ document.addEventListener("submit", async (ev) => {
         await authenticate(d);
         break;
       }
+      case "verify-form":
+        await verifyLink(d.link);
+        break;
       case "passwordChange":
         await setPassword(d);
         break;
@@ -785,6 +787,10 @@ document.addEventListener("input", (ev) => {
   }
 });
 document.addEventListener("change", (ev) => {
+  if (ev.target.id === "photo" && ev.target.files.length) {
+    scanPhoto(ev.target.files[0]).catch(report);
+    ev.target.value = "";
+  }
   if (ev.target.id === "file" && ev.target.files.length) {
     importJSON(ev.target.files[0]).catch(report);
     ev.target.value = "";
@@ -908,13 +914,14 @@ document.addEventListener("click", async (ev) => {
       case "reprint": {
         const r = db.records.find((r) => r.id === id);
         if (page === "stats") navigate("archive");
-        preview(r);
+        await preview(r);
         if (a === "reprint") window.print();
         break;
       }
       case "return":
         $("#preview").remove();
         $("#archive").hidden = false;
+        window.scrollTo(0, previousY);
         break;
       case "print":
         window.print();
@@ -991,7 +998,10 @@ window.addEventListener("storage", (ev) => {
   } else notify("Данные изменились в другой вкладке. Обновите страницу перед сохранением.", true);
 });
 init()
-  .then(() => navigate())
+  .then(() => {
+    navigate();
+    checkFragment();
+  })
   .catch((err) => {
     app.innerHTML = empty(
       "Не удалось открыть хранилище",

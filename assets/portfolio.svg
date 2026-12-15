@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 456 205" fill="none">
+ <defs>
+  <linearGradient id="back" x2=".8" y2="1"><stop stop-color="#ffab70"/><stop offset="1" stop-color="#c3412d"/></linearGradient>
+  <linearGradient id="front" x2=".45" y2="1"><stop stop-color="#ffce8b"/><stop offset="1" stop-color="#ff874f"/></linearGradient>
+  <linearGradient id="paper" x2=".3" y2="1"><stop stop-color="#fff"/><stop offset=".9" stop-color="#ffe2c9"/></linearGradient>
+  <filter id="shadow" x="-60%" y="-50%" width="220%" height="220%"><feDropShadow dx="-2" dy="10" stdDeviation="9" flood-color="#701322" flood-opacity=".28"/></filter>
+ </defs>
+ <g stroke="#ffd0b6" stroke-width="1" opacity=".34">
+  <circle cx="238" cy="144" r="141"/><circle cx="238" cy="144" r="166"/><circle cx="238" cy="144" r="195"/>
+ </g>
+ <g transform="rotate(-7 237 112)" filter="url(#shadow)">
+  <path d="M130 67q0-12 12-12h57q7 0 13 7l13 15h101q10 0 10 12v78q0 12-13 12H145q-15 0-15-14Z" fill="url(#back)" stroke="#ffce99" stroke-width="2"/>
+  <rect x="151" y="58" width="116" height="105" rx="8" fill="#ffb39e" transform="rotate(-9 151 58)"/>
+  <g transform="translate(192 28) rotate(12 60 70)">
+   <path d="M9 0H93L125 32V127Q125 136 116 136H9Q0 136 0 127V9Q0 0 9 0" fill="url(#paper)"/>
+   <path d="M93 0V22Q93 32 103 32H125Z" fill="#ffc5b4"/>
+   <g stroke-linecap="round"><path stroke="#cd3640" stroke-width="6" d="M18 22H56"/><path stroke="#dec4bd" stroke-width="4" d="M18 42H99M18 54H86M18 66H103M18 78H69"/></g>
+  </g>
+  <path d="M134 98H324Q336 98 333 110L321 170Q319 180 309 180H144Q132 180 130 170L120 111Q118 98 134 98" fill="#e35838"/>
+  <path d="M142 179Q130 179 128 167L119 111Q118 98 130 98H196Q202 98 208 94L220 85Q225 81 233 81H325Q338 81 336 94L321 168Q319 179 307 179Z" fill="url(#front)" stroke="#ffe0a2" stroke-width="2"/>
+  <path d="M202 125l21 8v29l-21-9ZM227 133l21-8v28l-21 9Z" fill="#fff3d9"/>
+  <path d="M207 120l16 7v29l-16-9ZM227 127l16-7v27l-16 9Z" fill="white"/>
+ </g>
+ <g filter="url(#shadow)" transform="rotate(10 325 138)">
+  <rect x="296" y="108" width="59" height="59" rx="19" fill="#fff8f1"/>
+  <path stroke="#d73b3f" stroke-linecap="round" stroke-linejoin="round" stroke-width="6" d="M310 138l10 10 20-21"/>
+ </g>
+ <g fill="#ffe5b5"><path d="M100 48Q103 61 114 62Q103 64 100 76Q98 64 86 62Q98 61 100 48ZM364 42Q367 51 374 52Q366 54 364 62Q362 54 354 52Q362 50 364 42ZM389 104Q391 112 398 113Q391 115 389 122Q387 115 380 113Q388 111 389 104Z"/><circle cx="87" cy="144" r="4"/><circle cx="338" cy="23" r="3"/></g>
+</svg>

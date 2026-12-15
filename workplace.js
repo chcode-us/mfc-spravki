@@ -1,6 +1,6 @@
 "use strict";
 
-const release = "1.0.0";
+const release = "1.1.0";
 let lastActive = Date.now();
 let activeDraft = null;
 let draftFailed = false;
@@ -44,6 +44,7 @@ async function authenticate(d) {
     me = active;
     lastActive = Date.now();
     navigate();
+    checkFragment();
   } finally {
     app.inert = false;
     screen.remove();
@@ -222,6 +223,7 @@ function snapshot() {
     title: current.title,
     fields: current.fields.map(({ name, type, options }) => ({ name, type, options })),
     anonymous: !!current.anonymous,
+    signature: $("#issue [name=signature]:checked").value,
     applicant: $("#issue [name=applicant]").value,
     date: $("#issue [name=date]").value,
     values: formValues(),
@@ -270,6 +272,8 @@ function restoreValues(d) {
   const anonymous = d.template ? !!d.template.anonymous : d.anonymous;
   ensure(anonymous === !!current.anonymous, "Изменился способ идентификации заявителя");
   $("#issue [name=applicant]").value = d.applicant;
+  // Для новой выдачи по образцу сохранённой справки отметку выбирают заново.
+  if (!d.template && online(d)) $("#issue [value=online]").checked = true;
   $("#issue [name=date]").value = d.template ? day() : d.date;
   let matched = 0;
   current.fields.forEach((f, i) => {
@@ -328,6 +332,7 @@ function inspect() {
     draft.applicant.trim() || "________________",
     draft.date || day(),
     draft.values,
+    draft.signature,
   );
   r.id = "не присвоен";
   show(
@@ -407,7 +412,18 @@ function exportCSV() {
     return '"' + (/^[\s]*[=+@-]/.test(text) ? "'" : "") + text.replaceAll('"', '""') + '"';
   };
   const csv = [
-    ["Номер", "Дата выдачи", "Создана", "Форма", "Тип", "Заявитель", "Сотрудник", "Окно", "Статус"],
+    [
+      "Номер",
+      "Дата выдачи",
+      "Создана",
+      "Форма",
+      "Тип",
+      "Заявитель",
+      "Сотрудник",
+      "Окно",
+      "Статус",
+      "Способ подписания",
+    ],
     ...rows.map((r) => [
       r.id,
       dateRU(r.date),
@@ -418,6 +434,7 @@ function exportCSV() {
       r.name,
       r.desk,
       r.status,
+      modeName(r),
     ]),
   ]
     .map((row) => row.map(quote).join(";"))
@@ -432,6 +449,27 @@ function exportCSV() {
 
 async function workAction(action, id) {
   switch (action) {
+    default:
+      portalAction(action, id);
+      break;
+    case "photo":
+      $("#photo").click();
+      break;
+    case "verify":
+      verifyPrompt();
+      break;
+    case "verify-record": {
+      const row = db.records.find((r) => r.id === id);
+      await verifyLink(verificationURL(id, row.checksum || (await fingerprint(row))));
+      break;
+    }
+    case "matched": {
+      modal.close();
+      if ($("#preview")) $("#preview").remove();
+      if (!$("#archive")) navigate("archive");
+      await preview(db.records.find((r) => r.id === id));
+      break;
+    }
     case "day":
       navigate("archive");
       $("#date").value = $("#until").value = id;

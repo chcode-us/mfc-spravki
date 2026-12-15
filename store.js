@@ -141,10 +141,13 @@ async function change(role, mutate) {
   };
   return navigator.locks ? navigator.locks.request(key, commit) : commit();
 }
-function createRecord(template, applicant, date, values) {
+function createRecord(template, applicant, date, values, signature = "paper") {
+  const prefix = template.num.replace(/^МФЦ-/u, "");
+  const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
   let id;
   do {
-    id = template.num + "-" + date.replaceAll("-", "") + "-" + uid().slice(0, 8).toUpperCase();
+    const suffix = Array.from(crypto.getRandomValues(new Uint8Array(8)), (n) => alphabet[n & 31]).join("");
+    id = prefix + "-" + date.slice(2, 4) + "-" + suffix;
   } while (db.records.some((r) => r.id === id));
   const { name, job, desk, id: staff } = me;
   return {
@@ -160,6 +163,7 @@ function createRecord(template, applicant, date, values) {
     job,
     desk,
     status: "Выдана",
+    signature: signature === "online" ? "online" : "paper",
   };
 }
 function validateTemplate(t) {
@@ -191,6 +195,10 @@ function parseRecords(source) {
   ensure(data.format === "mfc-archive-1" && Array.isArray(data.records));
   for (const r of data.records) {
     const t = r.template;
+    ensure(r.signature === undefined || ["online", "paper"].includes(r.signature));
+    ensure(
+      r.checksum === undefined || (typeof r.checksum === "string" && /^[a-zA-Z0-9_-]{43}$/.test(r.checksum)),
+    );
     ensure(
       strings(r, ["id", "created", "applicant", "staff", "name", "job", "desk", "status"]) &&
         r.applicant.trim() &&
