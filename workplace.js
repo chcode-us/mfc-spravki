@@ -1,6 +1,6 @@
 "use strict";
 
-const release = "2.1.0";
+const release = "2.2.0";
 let lastActive = Date.now();
 let activeDraft = null;
 let draftFailed = false;
@@ -43,6 +43,38 @@ async function authenticate(d) {
   } finally {
     app.inert = false;
     await dismissLoader(screen);
+  }
+}
+
+async function startApp() {
+  const saved = savedSession();
+  try {
+    const auth = saved?.auth;
+    if (!auth || typeof auth.access_token !== "string" || typeof auth.refresh_token !== "string" || !Number.isFinite(auth.expires_at) || !Number.isFinite(saved.lastActive)) {
+      try { sessionStorage.removeItem(sessionKey); } catch { /* Хранилище недоступно. */ }
+      login();
+    } else if (Date.now() - saved.lastActive >= idleLimit) {
+      session = auth;
+      endSession();
+      login();
+      notify("Сеанс завершён после 15 минут бездействия");
+    } else {
+      session = auth;
+      lastActive = Math.min(saved.lastActive, Date.now());
+      const label = document.querySelector("#preloader p");
+      if (label) label.textContent = "Восстанавливаем рабочее место…";
+      await syncData();
+      navigate(saved.screen);
+    }
+    checkFragment();
+  } catch (error) {
+    if (error.invalid) endSession();
+    else { session = null; me = null; db = null; }
+    login();
+    if (!error.invalid && savedSession()) $("#login").insertAdjacentHTML("afterend", btn("resume-session", "Повторить восстановление входа", "refresh-cw", "plain"));
+    report(error);
+  } finally {
+    await finishBoot();
   }
 }
 
@@ -354,40 +386,56 @@ function chooseApplicant() {
   renderPeople();
   $("#person-search").focus();
 }
+const personLabels = ["Дата рождения", "Серия паспорта", "Номер паспорта", "Место рождения", "Адрес проживания", "Адрес регистрации", "СНИЛС", "Номер полиса ОМС"];
+function archivedPeople(records = db.records) {
+  const candidates = records.filter((r) => !r.template.anonymous && r.status === "Выдана").map((r) => {
+    const values = Object.fromEntries(r.template.fields.map((f, i) => [f.name, typeof r.values[i] === "string" ? r.values[i].trim() : ""]));
+    const digits = (s) => (s || "").replace(/\D/g, "");
+    const identity = { birth: values["Дата рождения"] || "", passport: values["Серия паспорта"] && values["Номер паспорта"] ? digits(values["Серия паспорта"]) + digits(values["Номер паспорта"]) : "", snils: digits(values["СНИЛС"]), policy: digits(values["Номер полиса ОМС"]) };
+    return { r, values, identity, name: norm(r.applicant).replace(/\s+/g, " ") };
+  }).sort((a, b) => Object.values(b.identity).filter(Boolean).length - Object.values(a.identity).filter(Boolean).length || b.r.created.localeCompare(a.r.created));
+  const people = [];
+  for (const candidate of candidates) {
+    const compatible = people.filter((p) => p.name === candidate.name && Object.keys(candidate.identity).every((k) => !p.identity[k] || !candidate.identity[k] || p.identity[k] === candidate.identity[k]));
+    let person = compatible.length === 1 ? compatible[0] : compatible.find((p) => Object.keys(candidate.identity).some((k) => candidate.identity[k] && candidate.identity[k] === p.identity[k]));
+    if (!person && compatible.length > 1 && !Object.values(candidate.identity).some(Boolean)) person = compatible.find((p) => !Object.values(p.identity).some(Boolean));
+    if (!person) { person = { name:candidate.name, identity:{}, records:[] }; people.push(person); }
+    person.records.push(candidate.r);
+    for (const [k,v] of Object.entries(candidate.identity)) if (v) person.identity[k] = v;
+  }
+  for (const person of people) {
+    person.records.sort((a,b) => b.created.localeCompare(a.created));
+    person.latest = person.records[0];
+    person.values = {};
+    for (const r of person.records) r.template.fields.forEach((f,i) => {
+      if (personLabels.includes(f.name) && typeof r.values[i] === "string" && r.values[i].trim() && !person.values[f.name]) person.values[f.name] = r.values[i];
+    });
+  }
+  return people.sort((a,b) => b.latest.created.localeCompare(a.latest.created));
+}
 function renderPeople() {
   const q = $("#person-search").value;
-  const records = db.records
-    .filter((r) => !r.template.anonymous && r.status === "Выдана" && matches(q, r.applicant, r.id))
-    .slice(0, 12);
+  const people = archivedPeople().filter((p) => matches(q, p.latest.applicant, ...p.records.map((r) => r.id)));
   $("#people").innerHTML =
-    records
+    `<p class="people-total">Найдено заявителей · ${people.length}</p>` + people.slice(0, 30)
       .map(
-        (r) =>
-          `<button data-action="person" data-id="${e(r.id)}">${icon("user-round")}<span>${e(r.applicant)}<small>${dateRU(r.date)} · ${e(r.id)}</small></span>${icon("arrow-right")}</button>`,
+        (p) =>
+          `<button data-action="person" data-id="${e(p.latest.id)}">${icon("user-round")}<span>${e(p.latest.applicant)}<small>${p.identity.birth ? dateRU(p.identity.birth) + " · " : ""}${p.identity.passport ? "Паспорт ···· " + e(p.identity.passport.slice(-4)) + " · " : ""}Документов: ${p.records.length}</small><small>Последняя справка · ${dateRU(p.latest.date)} · ${e(p.latest.id)}</small></span>${icon("arrow-right")}</button>`,
       )
-      .join("") || "<p>Подходящих записей нет.</p>";
+      .join("") + (!people.length ? "<p>Подходящих записей нет.</p>" : people.length > 30 ? "<p>Уточните ФИО или номер справки, чтобы найти нужного заявителя.</p>" : "");
 }
 function applyPerson(id) {
-  const r = db.records.find((r) => r.id === id);
+  const person = archivedPeople().find((p) => p.latest.id === id);
+  const r = person?.latest;
   ensure(r && !r.template.anonymous && !current.anonymous && r.status === "Выдана");
   const name = $("#issue [name=applicant]");
-  const trustedLabels = [
-    "Дата рождения",
-    "Серия паспорта",
-    "Номер паспорта",
-    "Место рождения",
-    "Адрес проживания",
-    "Адрес регистрации",
-    "СНИЛС",
-    "Номер полиса ОМС",
-  ];
   name.value = r.applicant;
   current.fields.forEach((f, i) => {
-    if (!trustedLabels.includes(f.name) || f.type === "table") return;
-    const source = r.template.fields.findIndex((old) => old.name === f.name && old.type === f.type);
-    $("#issue [name=v" + i + "]").value = source < 0 ? "" : r.values[source];
+    if (!personLabels.includes(f.name) || f.type === "table") return;
+    $("#issue [name=v" + i + "]").value = person.values[f.name] || "";
   });
   modal.close();
+  updateOptions();
   saveDraft();
   notify("Проверьте ФИО и перенесённые данные заявителя");
 }
@@ -554,7 +602,7 @@ async function workAction(action, id) {
 
 function checkActivity() {
   if (!me) return;
-  if (Date.now() - lastActive >= 15 * 60 * 1000) {
+  if (Date.now() - lastActive >= idleLimit) {
     endSession();
     login();
     notify("Сеанс завершён после 15 минут бездействия");
@@ -571,11 +619,13 @@ for (const event of ["pointerdown", "keydown", "input", "wheel", "pointermove"])
     () => {
       checkActivity();
       lastActive = Date.now();
+      if (Date.now() - lastSessionSave > 5000) persistSession();
     },
     { capture: true, passive: true },
   );
 }
 document.addEventListener("visibilitychange", checkActivity);
+window.addEventListener("pagehide", persistSession);
 window.addEventListener("beforeunload", (event) => {
   if (draftFailed && document.querySelector("#issue")) {
     event.preventDefault();

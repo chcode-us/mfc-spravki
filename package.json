@@ -1,8 +1,13 @@
 {
   "name": "mfc-spravki",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "private": true,
   "description": "Static MFC SPA; no build step or runtime dependencies",
-  "scripts": { "test": "node tests/check_experience.cjs" },
-  "devDependencies": { "playwright": "1.66.0", "pdfjs-dist": "5.4.624" }
+  "scripts": {
+    "test": "node tests/check_experience.cjs"
+  },
+  "devDependencies": {
+    "playwright": "1.66.0",
+    "pdfjs-dist": "5.4.624"
+  }
 }

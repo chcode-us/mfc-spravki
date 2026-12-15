@@ -21,6 +21,10 @@ const personal = new Map(users.map((u) => [u.id, {}]));
 const reservations = new Map();
 let reservationCount = 0;
 let restorePayload;
+let temporaryReadFailure = false;
+let deniedRead = false;
+let passwordLogins = 0;
+let refreshes = 0;
 const errors = [];
 const staticServer = http.createServer((req,res) => {
   let url = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
@@ -40,9 +44,9 @@ async function mock(route) {
   const send = (json, status = 200) => route.fulfill({status, json, headers:{'Access-Control-Allow-Origin':'*'}});
   const op = url.pathname.split('/').pop();
   await new Promise((resolve) => setTimeout(resolve, 35));
-  if (url.pathname.includes('/token')) return send({access_token:data.email?.startsWith('admin@') ? 'admin-token' : 'operator-token',refresh_token:'mock',expires_at:Math.floor(Date.now()/1000)+3600});
+  if (url.pathname.includes('/token')) { const isAdmin=data.email?.startsWith('admin@')||data.refresh_token==='admin-refresh'; if(url.search.includes('refresh_token'))refreshes++;else passwordLogins++;return send({access_token:isAdmin?'admin-token':'operator-token',refresh_token:isAdmin?'admin-refresh':'operator-refresh',expires_at:Math.floor(Date.now()/1000)+3600}); }
   if (url.pathname.includes('/logout')) return send({});
-  if (op === 'mfc_read') return send(data.scope === 'audit' ? [] : {...state, users:owner.role === 'admin' ? users : [owner], me:owner.id, role:owner.role, personal:personal.get(owner.id)});
+  if (op === 'mfc_read') { if(temporaryReadFailure){temporaryReadFailure=false;return send({message:'temporary'},503);}if(deniedRead)return send({message:'MFC_DENIED'},403);return send(data.scope === 'audit' ? [] : {...state, users:owner.role === 'admin' ? users : [owner], me:owner.id, role:owner.role, personal:personal.get(owner.id)}); }
   if (op === 'mfc_personal') { const store = personal.get(owner.id); if(data.v === null) delete store[data.k];else store[data.k]=data.v; return send(true); }
   if (op === 'mfc_reserve_number') {
     const key = owner.id + data.request_id;
@@ -97,6 +101,18 @@ let browser;
   context.on('page',p=>p.on('pageerror',err=>errors.push(err.message)));
   const page = await context.newPage();
   await signIn(page,'operator');
+  await page.reload();await page.locator('header').waitFor();await page.locator('#preloader').waitFor({state:'detached'});
+  assert.equal(passwordLogins,1,'reload must not require another password login');
+  assert.equal(await page.evaluate(()=>me.role),'operator');
+  await page.locator('nav [data-id=archive]').click();await page.locator('#archive').waitFor();
+  await page.reload();await page.locator('#archive').waitFor();
+  await page.evaluate(()=>{session.expires_at=0;persistSession();});
+  await page.reload();await page.locator('#archive').waitFor();assert.equal(refreshes,1);
+  temporaryReadFailure=true;
+  await page.reload();await page.locator('[data-action=resume-session]').waitFor();
+  assert.equal(await page.evaluate(()=>!!savedSession()),true,'network failure must retain recovery session');
+  await page.locator('[data-action=resume-session]').click();await page.locator('#archive').waitFor();
+  await page.locator('nav [data-id=issue]').click();await page.locator('[data-action=fill]').first().waitFor();
   if(process.env.MFC_NATIVE_ONLY) {
     await page.evaluate(async(r)=>{navigate('archive');printMode='half';await preview(r);document.title='МФЦ · Проверка печати половины A4';setTimeout(()=>window.print(),300);},record(catalog[64],'TEST-PRINT-A4'));
     console.log('NATIVE_PRINT_READY');
@@ -108,6 +124,20 @@ let browser;
   await page.locator('[data-action=fill]').first().click();
   await page.waitForFunction(()=>document.querySelector('#number-preview')?.dataset.number);
   const firstNumber = await page.locator('#number-preview').innerText();
+  const peopleResult=await page.evaluate(()=>{
+    const r=structuredClone(db.records[0]);const duplicate=structuredClone(r);duplicate.id='DUPLICATE';duplicate.applicant='  тестовый   заявитель  ';duplicate.created=new Date(Date.parse(r.created)+1000).toISOString();
+    const other=structuredClone(r);other.id='HOMONYM';other.values[other.template.fields.findIndex(f=>f.name==='Дата рождения')]='1995-02-02';
+    const groups=archivedPeople([r,duplicate,other]);
+    window.__originalRecords=db.records;db.records=[r,duplicate];
+    return {people:groups.length,counts:groups.map(p=>p.records.length).sort(),records:groups.reduce((n,p)=>n+p.records.length,0)};
+  });
+  assert.equal(peopleResult.people,2);assert.deepEqual(peopleResult.counts,[1,2]);assert.equal(peopleResult.records,3);
+  await page.locator('[data-action=choose-person]').click();assert.equal(await page.locator('#people [data-action=person]').count(),1);
+  await page.locator('#person-search').fill('001-26-1234ABCD');assert.equal(await page.locator('#people [data-action=person]').count(),1);
+  await page.locator('#people [data-action=person]').click();
+  assert.equal((await page.locator('#issue [name=applicant]').inputValue()).trim().toLowerCase().replace(/\s+/g,' '),'тестовый заявитель');
+  await page.evaluate(()=>{db.records=window.__originalRecords;delete window.__originalRecords;});
+  await page.locator('#issue [name=applicant]').fill('');
   await page.locator('#issue [type=submit]').click();
   assert.ok(await page.locator('[aria-invalid=true]').count()>0);
   assert.equal(await page.evaluate(()=>document.activeElement.name),'applicant');
@@ -171,6 +201,8 @@ let browser;
   await page.locator('[data-action=exit]').click();
   await page.locator('#login').waitFor();
   assert.equal(await page.evaluate(()=>!db&&!session&&!me),true);
+  assert.equal(await page.evaluate(()=>sessionStorage.getItem(sessionKey)),null);
+  await page.reload();await page.locator('#login').waitFor();
   await signIn(page,'admin');
   assert.ok((await page.locator('.metrics').innerText()).includes('За 7 дней'));
   await page.screenshot({path:path.join(artifacts,'statistics.png'),fullPage:true});
@@ -300,6 +332,9 @@ let browser;
   await page.evaluate(()=>navigate('stats'));
   await page.screenshot({path:path.join(artifacts,'mobile-statistics.png'),fullPage:true});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.evaluate(()=>{lastActive=Date.now()-16*60*1000;persistSession();});
+  await page.reload();await page.locator('#login').waitFor();assert.equal(await page.evaluate(()=>savedSession()),null,'idle timeout must survive reload');
+  await signIn(page,'admin');deniedRead=true;await page.reload();await page.locator('#login').waitFor();assert.equal(await page.evaluate(()=>savedSession()),null,'blocked access must discard saved session');deniedRead=false;
   assert.deepEqual(errors,[]);
   const report={passed:true,pdfChecks,forms:catalog.length,pdfStats,browserErrors:errors,checks:['operator issuance, reserved number and duplication','required validation, preview and Escape','print cancellation and explicit printed status','portal filters and search shortcut','JSON and CSV download','revoke reason and restore','full database import/export','legacy localStorage preservation','template and staff creation','195 PDF layouts and long text pagination','mobile and reduced motion']};
   fs.writeFileSync(path.join(artifacts,'test-report.json'),JSON.stringify(report,null,2));

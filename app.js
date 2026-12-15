@@ -119,13 +119,14 @@ function navigate(to) {
  )}</span><span><strong>${e(me.name.split(" ").slice(0, 2).join(" "))}</strong><small>${roles[me.role]}${me.desk ? " · Окно " + e(me.desk) : ""}</small></span>${icon("chevron-down", 15)}</button>${ib("exit", "Выйти из системы", "log-out")}</div></div></header>
  <main id="main" class="wrap"></main><footer class="wrap"><span>${icon("hard-drive", 16)}<span id="connection">Общий реестр</span> · Версия ${release}</span>${btn("help", "Помощь", "circle-help", "plain")}</footer>`;
   screens[page][2]();
+  persistSession();
   animateContent();
   window.scrollTo(0, 0);
 }
 function help() {
   show(
     "Помощь",
-    `<h3>Вход в систему</h3><p>Используйте логин и пароль от администратора. После перезагрузки страницы нужно войти заново. Для смены пользователя нажмите значок выхода в верхнем меню.</p>
+    `<h3>Вход в систему</h3><p>Используйте логин и пароль от администратора. Перезагрузка страницы сохраняет вход в открытой вкладке. Для смены пользователя нажмите значок выхода в верхнем меню. После закрытия вкладки или 15 минут бездействия войдите заново.</p>
  <h3>Оформление и печать</h3><p>Найдите справку по номеру, названию или коду. Заполните обязательные поля и нажмите «Оформить справку». Номер резервируется при заполнении. Перед печатью выберите полный A4, половину A4 или отдельный A5. Для PDF выберите «Сохранить как PDF» в окне печати, масштаб 100%, без колонтитулов. После закрытия диалога подтвердите успешную печать или сохранение файла. Отмена печати не меняет статус.</p>
  <h3>Рабочее место</h3><p>Нажмите звёздочку на карточке для добавления в избранное. Черновики сохраняются во время ввода. Для смены пароля нажмите на своё имя. После 15 минут бездействия потребуется повторный вход.</p>
  <p>Клавиша / переводит курсор в поиск. Ctrl + S сохраняет черновик. Esc закрывает просмотр или возвращает к каталогу.</p>
@@ -903,6 +904,9 @@ document.addEventListener("click", async (ev) => {
       case "help":
         help();
         break;
+      case "resume-session":
+        await startApp();
+        break;
       case "close":
         modal.close();
         break;
@@ -1034,6 +1038,4 @@ document.addEventListener("click", async (ev) => {
 window.addEventListener("pageshow", (event) => {
   if (event.persisted) location.reload();
 });
-login();
-checkFragment();
-finishBoot();
+startApp();

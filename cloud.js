@@ -2,6 +2,19 @@
 const endpoint = "https://lffetyshtimphkpichjc.supabase.co";
 const apiKey = "sb_publishable_2Y8M0ZYvoD9ZueQB4IQy2A_mvgSxIrx";
 const staffEmail = (login) => login.trim().toLowerCase() + "@staff.example.com";
+const sessionKey = "mfc-spravki:session:v1";
+const idleLimit = 15 * 60 * 1000;
+let lastSessionSave = 0;
+function savedSession() {
+  try { return JSON.parse(sessionStorage.getItem(sessionKey)); } catch { return null; }
+}
+function persistSession() {
+  if (!session || !me) return;
+  try {
+    sessionStorage.setItem(sessionKey, JSON.stringify({ auth: session, lastActive, screen: page }));
+    lastSessionSave = Date.now();
+  } catch { /* Вход продолжает работать, если хранилище вкладки недоступно. */ }
+}
 let session = null,
   refreshPending = null,
   writing = 0;
@@ -47,7 +60,7 @@ async function request(path, data, token, method = "POST") {
             ? "Сеанс истёк или нет доступа."
             : "Запрос не выполнен. Проверьте данные и повторите попытку."),
   );
-  err.invalid = code === "MFC_DENIED" || response.status === 401;
+  err.invalid = code === "MFC_DENIED" || response.status === 401 || (path.includes("grant_type=refresh_token") && response.status === 400);
   throw err;
 }
 const authorize = (login, password) =>
@@ -63,10 +76,11 @@ async function access() {
       .then((next) => {
         ensure(session === prior);
         session = next;
+        persistSession();
         return next.access_token;
       })
       .catch((err) => {
-        if (session === prior) expire();
+        if (session === prior && err.invalid) expire();
         throw err;
       })
       .finally(() => (refreshPending = null));
@@ -75,6 +89,7 @@ async function access() {
 function endSession() {
   const departing = session;
   session = null;
+  try { sessionStorage.removeItem(sessionKey); } catch { /* Хранилище может быть отключено. */ }
   me = null;
   db = null;
   personalData = {};

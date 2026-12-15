@@ -11,6 +11,7 @@ async function exportDatabase() {
   ensure(admin());
   await busyTask("Создаём резервную копию базы…", async () => {
     const snapshot = await rpc("backup");
+    snapshot.release = release;
     downloadData("МФЦ-база-" + day() + ".json", snapshot);
   });
   notify("Резервная копия базы скачана");

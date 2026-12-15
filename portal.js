@@ -16,13 +16,14 @@ function signatureChoice() {
 }
 function signatureBlock(r) {
   const office = r.office;
+  const seal = `<div class="document-seal"><img src="./assets/seal.svg" width="106" height="106" alt="МФЦ · Оформлено · визуальная отметка"></div>`;
   if (!online(r))
     return `<div>${e(office.post)}<br><strong>${e(office.head)}</strong></div>
-     <div>___________________<small>Подпись</small></div><div>М.П.</div>`;
+     <div>___________________<small>Подпись</small></div>${seal}`;
   return `<div>${e(r.job)}<br><strong>${e(r.name)}</strong></div>
     <div class="online-mark"><div>${icon("online", 25)}<strong>ПОДПИСАНО ОНЛАЙН</strong></div>
     <small>Визуальная отметка без ЭП</small></div>
-    <div>${r.id === "не присвоен" ? "Предпросмотр" : new Date(r.created).toLocaleString("ru-RU")}</div>`;
+    <div class="seal-with-time">${seal}<small>${r.id === "не присвоен" ? "Предпросмотр" : new Date(r.created).toLocaleString("ru-RU")}</small></div>`;
 }
 
 // Сокращаем только представление прежних номеров. Исходный номер остаётся в бланке.
@@ -79,9 +80,8 @@ function portalView() {
   const names = Array.from(new Set(rows.map((r) => r.name))).sort();
   return `<section id="archive">
   <div class="portal-hero">
-   <h1>МоиДокументы</h1>
-   <div class="portal-meta">${icon("files", 18)} Всего документов · ${rows.length}<i></i>${icon("calendar-check-2", 18)} Выдано сегодня · ${rows.filter((r) => r.date === day() && r.status === "Выдана").length}</div>
-   ${search("Номер, ФИО или название")}
+   <div class="portal-intro"><span class="eyebrow">РАБОЧЕЕ ПРОСТРАНСТВО / РЕЕСТР</span><h1>МоиДокументы</h1><p>Все справки центра в одном рабочем пространстве</p>${search("Найти по номеру, заявителю или справке")}</div>
+   <div class="portal-summary">${[["Всего документов",rows.length,"files"],["Оформлено сегодня",rows.filter((r) => r.date === day() && r.status === "Выдана").length,"calendar-check-2"],["Распечатано",rows.filter((r) => r.status === "Выдана" && r.printedAt).length,"printer"],["Аннулировано",rows.filter((r) => r.status === "Аннулирована").length,"ban"]].map(([label,n,ico])=>`<div>${icon(ico,18)}<strong>${n}</strong><span>${label}</span></div>`).join("")}</div>
   </div>
   <div class="portal-layout">
    <aside>
