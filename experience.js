@@ -2,32 +2,63 @@
 
 const motionReduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const nextPaint = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-async function dismissLoader(node) {
+const loadCard = document.querySelector("#preloader .load-card").cloneNode(true);
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function showLoader(title, detail, documents = false) {
+  const layer = document.createElement("div");
+  layer.className = "loading";
+  layer.setAttribute("role", "status");
+  const card = loadCard.cloneNode(true);
+  card.querySelector("h2").textContent = title;
+  const caption = card.querySelector("p");
+  caption.textContent = detail;
+  caption.hidden = !detail;
+  if (documents) {
+    card.querySelector(".load-scene").classList.add("documents");
+    card.querySelector(".load-scene img").src = "./assets/portfolio.svg";
+  }
+  layer.append(card);
+  document.body.append(layer);
+  return layer;
+}
+
+async function dismissLoader(node, started, minimum) {
   if (!node) return;
+  if (!motionReduced()) await delay(Math.max(0, minimum - (performance.now() - started)));
   node.classList.add("leaving");
-  if (!motionReduced()) await new Promise((resolve) => setTimeout(resolve, 300));
+  if (!motionReduced()) {
+    // Wait for the actual CSS fade, including when a tab loses visibility.
+    const transitions = node.getAnimations().filter((item) => item.transitionProperty === "opacity");
+    await Promise.race([Promise.allSettled(transitions.map((item) => item.finished)), delay(800)]);
+  }
   node.remove();
 }
+
 async function finishBoot() {
-  await Promise.race([document.fonts.ready, new Promise((resolve) => setTimeout(resolve, 1800))]);
+  await Promise.race([document.fonts.ready, delay(1800)]);
   await nextPaint();
-  await dismissLoader(document.querySelector("#preloader"));
+  await dismissLoader(document.querySelector("#preloader"), performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? 0, 2200);
 }
-async function busyTask(message, action) {
-  const layer = document.createElement("div");
-  layer.className = "loading task-loading";
-  layer.setAttribute("role", "status");
-  layer.innerHTML = `<div class="boot">${logo}<div class="spinner" aria-hidden="true"></div><h2>${e(message)}</h2><p>Дождитесь завершения операции</p></div>`;
+
+let taskQueue = Promise.resolve();
+function busyTask(message, action) {
+  const task = taskQueue.then(() => runTask(message, action));
+  taskQueue = task.catch(() => {});
+  return task;
+}
+
+async function runTask(message, action) {
+  const started = performance.now();
+  const layer = showLoader(message, "", true);
   const wasInert = app.inert;
   app.inert = true;
-  layer.addEventListener("keydown", (ev) => ev.preventDefault());
-  document.body.append(layer);
   try {
     await nextPaint();
     return await action();
   } finally {
+    await dismissLoader(layer, started, 1550);
     app.inert = wasInert;
-    await dismissLoader(layer);
   }
 }
 function skeleton(host, label) {

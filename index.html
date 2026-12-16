@@ -15,26 +15,37 @@
       #preloader>div{text-align:center}#preloader img{width:64px;height:64px}#preloader strong{display:block;font-size:26px;margin:18px 0 8px}#preloader p{color:#746963;font-size:14px}
       #preloader.leaving{opacity:0;pointer-events:none}@media(prefers-reduced-motion:reduce){#preloader{transition:none}}@media print{#preloader{display:none!important}}
     </style>
-    <link rel="stylesheet" href="./style.css?v=8" />
-    <script defer src="./assets/icons.js?v=8"></script>
-    <script defer src="./cloud.js?v=8"></script>
-    <script defer src="./store.js?v=8"></script>
-    <script defer src="./workplace.js?v=8"></script>
-    <link rel="stylesheet" href="./workplace.css?v=8" />
-    <link rel="stylesheet" href="./portal.css?v=8" />
+    <link rel="stylesheet" href="./style.css?v=9" />
+    <script defer src="./assets/icons.js?v=9"></script>
+    <script defer src="./cloud.js?v=9"></script>
+    <script defer src="./store.js?v=9"></script>
+    <script defer src="./workplace.js?v=9"></script>
+    <link rel="stylesheet" href="./workplace.css?v=9" />
+    <link rel="stylesheet" href="./portal.css?v=9" />
     <script defer src="./assets/qrcode.js"></script>
     <script defer src="./assets/jsQR.js"></script>
-    <script defer src="./portal.js?v=8"></script>
-    <script defer src="./verify.js?v=8"></script>
-    <link rel="stylesheet" href="./experience.css?v=8" />
-    <link rel="stylesheet" href="./redesign.css?v=8" />
-    <script defer src="./experience.js?v=8"></script>
-    <script defer src="./backup.js?v=8"></script>
-    <script defer src="./mfa.js?v=8"></script>
-    <script defer src="./app.js?v=8"></script>
+    <script defer src="./portal.js?v=9"></script>
+    <script defer src="./verify.js?v=9"></script>
+    <link rel="stylesheet" href="./experience.css?v=9" />
+    <link rel="stylesheet" href="./redesign.css?v=9" />
+    <link rel="stylesheet" href="./loading.css?v=9" />
+    <script defer src="./experience.js?v=9"></script>
+    <script defer src="./backup.js?v=9"></script>
+    <script defer src="./mfa.js?v=9"></script>
+    <script defer src="./app.js?v=9"></script>
   </head>
   <body>
-    <div id="preloader" role="status" aria-live="polite"><div><img src="./assets/mark.svg" alt=""><strong>МФЦ · Оформление справок</strong><p>Подготавливаем рабочее место…</p><p>Если загрузка затянулась, обновите страницу.</p></div></div>
+    <div id="preloader" role="status" aria-live="polite">
+      <div class="load-card">
+        <div class="load-scene" aria-hidden="true"><img src="./assets/center.svg" alt="" width="800" height="590"></div>
+        <div class="load-copy">
+          <div class="load-brand"><img src="./assets/mark.svg" alt="" width="24" height="24">МФЦ</div>
+          <h2>Оформление справок</h2>
+          <p>Подготавливаем рабочее место…</p>
+          <div class="load-track" aria-hidden="true"><i></i></div>
+        </div>
+      </div>
+    </div>
     <div id="app"></div>
     <dialog id="modal"></dialog>
     <div id="notice" role="status"></div>

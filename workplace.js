@@ -1,6 +1,6 @@
 "use strict";
 
-const release = "2.3.0";
+const release = "2.3.1";
 let lastActive = Date.now();
 let activeDraft = null;
 let draftFailed = false;
@@ -13,12 +13,8 @@ const favorites = () => personal("favorites", []).filter((id) => db.templates.so
 const compact = () => personal("compact", false);
 
 async function authenticate(d) {
-  const screen = document.createElement("div");
-  screen.className = "loading";
-  screen.setAttribute("role", "status");
-  screen.innerHTML = `<div class="boot">${logo}<h2>Вход в систему</h2><p>Проверяем логин и пароль…</p><div class="track"><div></div></div></div>`;
+  const screen = showLoader("Вход в систему", "Проверяем логин и пароль…");
   app.inert = true;
-  document.body.append(screen);
   const started = performance.now();
   try {
     session = normalizedSession(await authorize(d.login, d.password));
@@ -27,11 +23,6 @@ async function authenticate(d) {
     const u = me;
     screen.querySelector("p").textContent =
       u.role === "admin" ? "Открываем панель администратора…" : "Открываем рабочее место…";
-    screen.classList.add("ready");
-    await Promise.all([
-      document.fonts.ready,
-      new Promise((resolve) => setTimeout(resolve, Math.max(0, 950 - (performance.now() - started)))),
-    ]);
     if (d.remember) localStorage.setItem(key + "-login", d.login);
     else localStorage.removeItem(key + "-login");
 
@@ -42,8 +33,9 @@ async function authenticate(d) {
     endSession();
     throw err;
   } finally {
+    await dismissLoader(screen, started, 2100);
     app.inert = false;
-    await dismissLoader(screen);
+    document.querySelector("#mfa-login [name=code]")?.focus();
   }
 }
 

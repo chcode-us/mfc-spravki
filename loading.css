@@ -1,0 +1,91 @@
+@media screen {
+  .cover { background: #fff0e4; }
+  .cover .logo, .cover .intro h1 { color: #442b36; }
+  .cover .intro p { color: #674656; }
+  .cover .logo img { filter: none; }
+  .overview { background-color: #fff8f1; }
+  .overview::after {
+    display: block;
+    background-size: contain;
+    background-position: right bottom;
+    opacity: 1;
+    pointer-events: none;
+  }
+  #archive .portal-intro {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(74px, 13vw, 170px);
+    column-gap: 12px;
+    align-items: center;
+  }
+  .portal-intro > * { grid-column: 1; }
+  #archive .portal-intro .search { grid-column: 1 / -1; }
+  .portal-intro::after {
+    content: "";
+    grid-column: 2;
+    grid-row: 1 / 4;
+    width: 100%;
+    height: 100%;
+    min-height: 74px;
+    background: url(./assets/portfolio.svg) center / auto 94% no-repeat;
+  }
+
+  #preloader, .loading {
+    display: grid;
+    place-items: center;
+    padding: 18px;
+    background: #f7f1eb;
+    color: #352b36;
+    transition: opacity 620ms ease-in-out;
+  }
+  .loading {
+    z-index: 150;
+    background: rgb(49 35 44 / 40%);
+    backdrop-filter: blur(5px);
+    animation: load-appear 420ms ease-out;
+  }
+  #preloader .load-card, .loading .load-card {
+    width: min(390px, 100%);
+    max-height: 92dvh;
+    overflow: auto;
+    border: 1px solid #d5c6c2;
+    border-radius: 20px;
+    background: #fffdfb;
+    box-shadow: 0 16px 65px rgb(73 47 54 / 15%);
+    text-align: left;
+    animation: card-arrives 680ms cubic-bezier(.2,.72,.28,1) both;
+  }
+  .load-scene {
+    height: clamp(100px, 24vh, 185px);
+    overflow: hidden;
+    display: grid;
+    place-items: end center;
+    background: linear-gradient(160deg, #fff4dc, #f8c9a7);
+    border-bottom: 1px solid #e4c7b9;
+  }
+  #preloader .load-scene img, .load-scene img {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    object-fit: cover;
+    object-position: center 70%;
+  }
+  .load-scene.documents { background: #f5dfcf; }
+  .load-scene.documents img { object-fit: contain; }
+  .load-copy { padding: 20px 26px 26px; }
+  .load-brand { display: flex; align-items: center; gap: 7px; color: #823248; font-weight: 720; }
+  #preloader .load-brand img, .load-brand img { width: 24px; height: 24px; }
+  .load-copy h2 { margin: 12px 0 6px; font-size: clamp(21px, 3vw, 26px); line-height: 1.24; }
+  #preloader .load-copy p, .load-copy p { font-size: 15px; color: #594c59; }
+  .load-track { height: 5px; background: #ecdcd7; border-radius: 5px; margin-top: 20px; overflow: hidden; }
+  .load-track i { display: block; width: 38%; height: 100%; background: #96384e; border-radius: inherit; animation: load-travel 2100ms ease-in-out infinite alternate; }
+  @media (max-width: 740px) {
+    .overview::after { position: static; width: 100%; height: 94px; margin-top: 12px; background-position: center 69%; background-size: cover; border-radius: 8px; mask-image: none; }
+    #archive .portal-intro { column-gap: 4px; }
+  }
+}
+@keyframes load-appear { from { opacity: 0; } to { opacity: 1; } }
+@keyframes card-arrives { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes load-travel { from { transform: translateX(0); } to { transform: translateX(164%); } }
+@media (prefers-reduced-motion: reduce) {
+  #preloader, .loading, .load-card, .load-track i { animation: none !important; transition: none !important; }
+}
