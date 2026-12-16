@@ -80,7 +80,7 @@ function login() {
  <section class="cover">${logo}<div class="intro"><h1>Оформление<br>справок</h1><p>Информационная система для сотрудников<br class="desktop"> многофункциональных центров</p></div></section>
  <section class="access"><div class="help">${btn("help", "Помощь", "circle-help", "plain")}</div>
  <div class="signin"><h2>Вход в систему</h2><div class="login-choice" role="group" aria-label="Способ входа">${btn("choose-login","Пароль","key-round","","password")}${btn("choose-login","Код из приложения","lock-keyhole","","code")}</div>
- <form id="login">
+ ${archiveOnly ? maintenanceNotice : ""}<form id="login">
  <label>Логин<span class="with-icon">${icon("user-round", 20)}<input name="login" required autocomplete="username" placeholder="Введите логин" value="${e(localStorage.getItem(key + "-login"))}"></span></label>
  <label>Пароль<span class="with-icon">${icon("lock-keyhole", 20)}<input id="pass" type="password" name="password" required autocomplete="current-password" placeholder="Введите пароль">${ib("eye", "Показать пароль", "eye")}</span></label>
  <label class="inline"><input name="remember" type="checkbox" ${localStorage.getItem(key + "-login") ? "checked" : ""}>Запомнить логин</label>
@@ -102,7 +102,7 @@ const screens = {
 function navigate(to) {
   modal.close();
   if (!me) return login();
-  const tabs = admin()
+  const tabs = archiveOnly ? ["archive"] : admin()
     ? ["stats", "archive", "templates", "users", "offices"]
     : ["issue", "drafts", "archive"];
   page = tabs.includes(to) ? to : tabs[0];
@@ -119,7 +119,7 @@ function navigate(to) {
      .map((s) => s[0])
      .join(""),
  )}</span><span><strong>${e(me.name.split(" ").slice(0, 2).join(" "))}</strong><small>${roles[me.role]}${me.desk ? " · Окно " + e(me.desk) : ""}</small></span>${icon("chevron-down", 15)}</button>${ib("exit", "Выйти из системы", "log-out")}</div></div></header>
- <main id="main" class="wrap"></main><footer class="wrap"><span>${icon("hard-drive", 16)}<span id="connection">Общий реестр</span> · Версия ${release}</span>${btn("help", "Помощь", "circle-help", "plain")}</footer>`;
+ ${archiveOnly ? '<div class="wrap maintenance-note" role="note"><strong>Технические работы</strong><span>Открыт архив «МоиДокументы».</span></div>' : ""}<main id="main" class="wrap"></main><footer class="wrap"><span>${icon("hard-drive", 16)}<span id="connection">Общий реестр</span> · Версия ${release}</span>${btn("help", "Помощь", "circle-help", "plain")}</footer>`;
   screens[page][2]();
   persistSession();
   animateContent();
@@ -451,7 +451,7 @@ async function preview(r, fresh = false) {
   const section = document.createElement("section");
   section.id = "preview";
   section.innerHTML = `<div class="heading">${btn(fresh ? "nav" : "return", "МоиДокументы", "arrow-left", "plain", "archive")}
- <div class="actions">${btn("verify-record", "Сверить QR", "qr", "", r.id)}${btn("copy-number", "Копировать номер", "copy", "", r.id)}${!admin() && r.status === "Выдана" && db.templates.some((t) => t.id === r.template.id && t.num === r.template.num && !!t.anonymous === !!r.template.anonymous) ? btn("repeat", "Создать на основе", "files", "", r.id) : ""}${fresh ? btn("nav", "Новая справка", "plus", "", "issue") : ""}${btn("print", "Печать / PDF", "printer", "primary")}</div></div>${actual !== hash ? '<p class="warn">Контрольная сумма записи изменилась. Проверьте источник данных.</p>' : ""}${paper(r)}`;
+ <div class="actions">${btn("verify-record", "Сверить QR", "qr", "", r.id)}${btn("copy-number", "Копировать номер", "copy", "", r.id)}${!archiveOnly && !admin() && r.status === "Выдана" && db.templates.some((t) => t.id === r.template.id && t.num === r.template.num && !!t.anonymous === !!r.template.anonymous) ? btn("repeat", "Создать на основе", "files", "", r.id) : ""}${fresh ? btn("nav", "Новая справка", "plus", "", "issue") : ""}${btn("print", "Печать / PDF", "printer", "primary")}</div></div>${actual !== hash ? '<p class="warn">Контрольная сумма записи изменилась. Проверьте источник данных.</p>' : ""}${paper(r)}`;
   main.append(section);
   section.querySelector(".heading").insertAdjacentHTML("afterend", printControls() + `<div class="record-lifecycle">${lifecycleInfo(r)}</div>`);
   applyPrintMode();

@@ -85,11 +85,11 @@ function portalView() {
   </div>
   <div class="portal-layout">
    <aside>
-    ${admin() ? btn("nav", "Шаблоны", "files", "primary", "templates") : btn("nav", "Оформить справку", "file-plus-2", "primary", "issue")}
+    ${archiveOnly ? "" : admin() ? btn("nav", "Шаблоны", "files", "primary", "templates") : btn("nav", "Оформить справку", "file-plus-2", "primary", "issue")}
     ${btn("verify", "Проверить QR", "qr", "scan-button")}<div id="sections">${portalSidebar()}</div>
-    ${admin() && localStorage.getItem(key) ? btn("legacy", "Перенос локальной базы", "upload") : ""}<div class="transfer">
+    ${!archiveOnly && admin() && localStorage.getItem(key) ? btn("legacy", "Перенос локальной базы", "upload") : ""}<div class="transfer">
      <h3>Обмен данными</h3>
-     ${admin() ? btn("backup", "Резервная копия базы", "save", "plain") + btn("import", "Импорт JSON", "upload", "plain") : ""}${btn("export", "Экспорт реестра JSON", "download", "plain")}${btn("csv", "Экспорт CSV", "file-spreadsheet", "plain")}
+     ${!archiveOnly && admin() ? btn("backup", "Резервная копия базы", "save", "plain") + btn("import", "Импорт JSON", "upload", "plain") : ""}${btn("export", "Экспорт реестра JSON", "download", "plain")}${btn("csv", "Экспорт CSV", "file-spreadsheet", "plain")}
      <input type="file" id="file" accept=".json,application/json" hidden>
     </div>
    </aside>

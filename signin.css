@@ -1,4 +1,5 @@
 @media screen {
+  .maintenance-note { display: grid; gap: 4px; padding: 14px 18px; margin-block: 14px; border-left: 4px solid #a34a24; border-radius: 8px; background: #fff1df; color: #58371f; font-size: 14px; }
   .google-entry { margin-top: 16px; }
   #modal .google-entry { margin-bottom: 20px; }
   :is(#app, #modal) .google-entry button {
