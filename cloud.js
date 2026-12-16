@@ -29,6 +29,8 @@ const messages = {
   mfa_factor_not_found: "Аутентификатор не найден. Обновите настройки защиты.",
   mfa_totp_enroll_not_enabled: "Подключение аутентификатора пока недоступно. Обратитесь к владельцу системы.",
   insufficient_aal: "Для этого действия подтвердите вход кодом аутентификатора.",
+  MFC_MAINTENANCE: "Ведутся технические работы. Доступен архив документов.",
+  MFC_QUEUE_EMPTY: "Очередь пуста. Обновите список талонов.",
   MFC_INPUT: "Проверьте поля и формат данных.",
   MFC_CONFLICT: "Запись уже изменена. Откройте её заново.",
   MFC_TEMPLATE: "Шаблон изменён. Откройте черновик заново и проверьте поля.",
@@ -140,6 +142,7 @@ async function syncData() {
   }
   if (!me || (!activeDraft && !pendingWrites && !pendingDraft)) personalData = next.personal;
   delete next.personal;
+  archiveOnly = next.archiveOnly !== false;
   db = next;
   me = user;
 }
@@ -235,6 +238,13 @@ async function poll() {
   try {
     const info = await rpc("read", { scope: "version" });
     if (!me || writing) return;
+    if ((info.archiveOnly !== false) !== archiveOnly) {
+      await flushDraft();
+      await syncData();
+      navigate(page);
+      return;
+    }
+    if ($("#ticket-list") && !modal.open) await refreshTickets();
     if (info.role !== me.role) {
       expire();
       return;

@@ -1,7 +1,7 @@
 "use strict";
 const key = "mfc-spravki:v1";
 const groups = ["Общие", "Медицина", "МВД"];
-const roles = { operator: "Сотрудник", admin: "Администратор" };
+const roles = { operator: "Сотрудник", admin: "Администратор", registrar: "Регистратура" };
 const types = {
   text: "Текст",
   number: "Сумма",

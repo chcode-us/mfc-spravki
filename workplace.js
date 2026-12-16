@@ -1,6 +1,6 @@
 "use strict";
 
-const release = "2.5.0";
+const release = "3.0.0";
 let lastActive = Date.now();
 let activeDraft = null;
 let draftFailed = false;

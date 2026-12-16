@@ -84,8 +84,9 @@ async function mock(route) {
     reads++;
     if(denyStaff)return send({message:'MFC_DENIED'},403);
     if(factors.some(f=>f.status==='verified')&&level(req)!=='aal2')return send({message:'MFC_MFA_REQUIRED'},400);
-    return send({me:user.id,role:user.role,users:[user],templates:[],offices:[],records:[],personal:{},rev:1,configRev:1});
+    return send({archiveOnly:false,me:user.id,role:user.role,users:[user],templates:[],offices:[],records:[],personal:{},rev:1,configRev:1});
   }
+  if(url.pathname.endsWith('/mfc_service_mode')) return send(false);
   throw Error('Unexpected mocked request '+url.pathname);
 }
 let browser;

@@ -1,13 +1,17 @@
 -- Run against the project using an administrative SQL connection.
 -- All fixtures, Auth sessions and writes are rolled back, including successful checks.
 begin;
+update mfc_private.settings set archive_only=false where singleton;
 do $$
 declare operator_id uuid; admin_id uuid; operator_session uuid:=gen_random_uuid(); admin_session uuid:=gen_random_uuid();
  request_id uuid:=gen_random_uuid(); imported_user uuid:=gen_random_uuid(); n text; n2 text; r jsonb; t jsonb; result jsonb; snap jsonb; mapping jsonb;
 begin
- select id into operator_id from mfc_private.staff where role='operator' and not blocked limit 1;
- select id into admin_id from mfc_private.staff where role='admin' and not blocked limit 1;
- if operator_id is null or admin_id is null then raise exception 'test profiles unavailable'; end if;
+ operator_id:=gen_random_uuid(); admin_id:=gen_random_uuid();
+ insert into auth.users(id,email,aud,role)
+ select id,'regression-'||id||'@staff.example.com','authenticated','authenticated' from unnest(array[operator_id,admin_id]) ids(id);
+ insert into mfc_private.staff(id,login,name,role,job)
+ select id,'qa_'||replace(id::text,'-',''),'Тест',case when id=admin_id then 'admin' else 'operator' end,'Тест'
+ from unnest(array[operator_id,admin_id]) ids(id);
  insert into auth.sessions(id,user_id,created_at,updated_at) values(operator_session,operator_id,now(),now()),(admin_session,admin_id,now(),now());
  perform set_config('request.jwt.claims',jsonb_build_object('sub',operator_id,'session_id',operator_session,'role','authenticated')::text,true);
  t:=jsonb_build_object('id','regression-test','num','МФЦ-TEST','code','TEST','group','Общие','title','Проверка','body','Выдана {Заявитель}','fields','[]'::jsonb);

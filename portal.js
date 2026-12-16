@@ -80,7 +80,7 @@ function portalView() {
   const names = Array.from(new Set(rows.map((r) => r.name))).sort();
   return `<section id="archive">
   <div class="portal-hero">
-   <div class="portal-intro"><span class="eyebrow">РАБОЧЕЕ ПРОСТРАНСТВО / РЕЕСТР</span><h1>МоиДокументы</h1><p>Все справки центра в одном рабочем пространстве</p>${search("Найти по номеру, заявителю или справке")}</div>
+   <div class="portal-intro"><h1>МоиДокументы</h1><p>Архив оформленных документов центра</p>${search("Найти по номеру, заявителю или справке")}</div>
    <div class="portal-summary">${[["Всего документов",rows.length,"files"],["Оформлено сегодня",rows.filter((r) => r.date === day() && r.status === "Выдана").length,"calendar-check-2"],["Распечатано",rows.filter((r) => r.status === "Выдана" && r.printedAt).length,"printer"],["Аннулировано",rows.filter((r) => r.status === "Аннулирована").length,"ban"]].map(([label,n,ico])=>`<div>${icon(ico,18)}<strong>${n}</strong><span>${label}</span></div>`).join("")}</div>
   </div>
   <div class="portal-layout">
@@ -170,8 +170,8 @@ function pinButton(r, pins) {
 }
 function recordButtons(r) {
   return (
-    ib("reprint", "Печать / PDF", "printer", r.id) +
-    (admin()
+    (r.status === "Аннулирована" ? "" : ib("reprint", "Печать / PDF", "printer", r.id)) +
+    (!archiveOnly && admin()
       ? (r.status === "Выдана"
           ? ib("cancel", "Аннулировать", "ban", r.id)
           : ib("cancel", "Восстановить", "undo-2", r.id)) + ib("delete", "Удалить", "trash-2", r.id)
@@ -216,6 +216,7 @@ function portalEmpty() {
       "</div>"
     );
   }
+  if (archiveOnly) return empty("Архив пока пуст", "Здесь появятся оформленные документы.");
   const quick = admin()
     ? [
         ["Сотрудники", "Управление доступом", "users-round", "users"],
