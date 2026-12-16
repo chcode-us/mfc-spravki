@@ -79,14 +79,15 @@ function login() {
   app.innerHTML = `<main class="login">
  <section class="cover">${logo}<div class="intro"><h1>Оформление<br>справок</h1><p>Информационная система для сотрудников<br class="desktop"> многофункциональных центров</p></div></section>
  <section class="access"><div class="help">${btn("help", "Помощь", "circle-help", "plain")}</div>
- <div class="signin"><h2>Вход в систему</h2><p>Введите данные вашей учётной записи</p>
+ <div class="signin"><h2>Вход в систему</h2><div class="login-choice" role="group" aria-label="Способ входа">${btn("choose-login","Пароль","key-round","","password")}${btn("choose-login","Код из приложения","lock-keyhole","","code")}</div>
  <form id="login">
  <label>Логин<span class="with-icon">${icon("user-round", 20)}<input name="login" required autocomplete="username" placeholder="Введите логин" value="${e(localStorage.getItem(key + "-login"))}"></span></label>
  <label>Пароль<span class="with-icon">${icon("lock-keyhole", 20)}<input id="pass" type="password" name="password" required autocomplete="current-password" placeholder="Введите пароль">${ib("eye", "Показать пароль", "eye")}</span></label>
  <label class="inline"><input name="remember" type="checkbox" ${localStorage.getItem(key + "-login") ? "checked" : ""}>Запомнить логин</label>
  <button class="primary" type="submit">Войти ${icon("arrow-right", 20)}</button>
  </form>
- </div><div class="footnote">${icon("hard-drive", 16)}Общий реестр <span>·</span> Версия ${release}</div></section></main>`;
+ <div id="device-panel" hidden></div></div><div class="footnote">${icon("hard-drive", 16)}Общий реестр <span>·</span> Версия ${release}</div></section></main>`;
+  chooseLogin(trustedBrowser() ? "code" : "password", false);
 }
 const screens = {
   issue: ["Оформление", "file-plus-2", catalogPage],
@@ -774,6 +775,12 @@ document.addEventListener("submit", async (ev) => {
       case "passwordChange":
         await setPassword(d);
         break;
+      case "trust-browser":
+        await saveTrustedBrowser(d.factor);
+        break;
+      case "device-login":
+        await deviceLogin(d.code);
+        break;
       case "mfa-login":
         await completeMfaLogin(d);
         break;
@@ -915,6 +922,20 @@ document.addEventListener("click", async (ev) => {
         break;
       case "resume-session":
         await startApp();
+        break;
+      case "choose-login":
+        chooseLogin(id);
+        break;
+      case "trust-device":
+        await trustBrowser();
+        break;
+      case "forget-devices":
+        confirmBox("Отключить вход по коду?", "Все доверенные браузеры этой учётной записи будут отключены.", "Отключить", async () => {
+          await rpc("forget_devices");
+          if (trustedBrowser()?.login === me.login) localStorage.removeItem(trustedKey);
+          profile();
+          notify("Доверенные браузеры отключены");
+        });
         break;
       case "close":
         modal.close();

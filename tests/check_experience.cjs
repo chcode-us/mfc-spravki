@@ -229,7 +229,7 @@ let browser;
   await page.locator('[data-action=backup-download]').click();
   const backupFile=await backupWait;
   const backup=JSON.parse(fs.readFileSync(await backupFile.path(),'utf8'));
-  assert.equal(backup.templates.length,65);assert.equal(backup.records.length,state.records.length);
+  assert.equal(backup.templates.length,catalog.length);assert.equal(backup.records.length,state.records.length);
   await page.locator('#file').setInputFiles({name:'backup.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(backup))});
   await page.locator('[data-action=restore-database]').click();
   await page.locator('.loading').waitFor({state:'detached'});
@@ -362,7 +362,7 @@ let browser;
   await page.reload();await page.locator('#login').waitFor();assert.equal(await page.evaluate(()=>savedSession()),null,'idle timeout must survive reload');
   await signIn(page,'admin');deniedRead=true;await page.reload();await page.locator('#login').waitFor();assert.equal(await page.evaluate(()=>savedSession()),null,'blocked access must discard saved session');deniedRead=false;
   assert.deepEqual(errors,[]);
-  const report={passed:true,pdfChecks,forms:catalog.length,pdfStats,browserErrors:errors,checks:['operator issuance, reserved number and duplication','required validation, preview and Escape','print cancellation and explicit printed status','portal filters and search shortcut','JSON and CSV download','revoke reason and restore','full database import/export','legacy localStorage preservation','template and staff creation','195 PDF layouts and long text pagination','mobile and reduced motion']};
+  const report={passed:true,pdfChecks,forms:catalog.length,pdfStats,browserErrors:errors,checks:['operator issuance, reserved number and duplication','required validation, preview and Escape','print cancellation and explicit printed status','portal filters and search shortcut','JSON and CSV download','revoke reason and restore','full database import/export','legacy localStorage preservation','template and staff creation','PDF layouts for every template and long text pagination','mobile and reduced motion']};
   fs.writeFileSync(path.join(artifacts,'test-report.json'),JSON.stringify(report,null,2));
   console.log(JSON.stringify({passed:true,pdfChecks,forms:catalog.length,browserErrors:errors}));
   if(process.env.MFC_NATIVE_PRINT) {

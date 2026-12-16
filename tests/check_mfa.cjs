@@ -31,6 +31,11 @@ async function mock(route) {
   await new Promise(resolve=>setTimeout(resolve,25));
   if(url.pathname.endsWith('/token')) return send(auth(url.search.includes('refresh_token')?(factors.some(f=>f.status==='verified')?refreshLevels.get(data.refresh_token):'aal1'):'aal1'));
   if(url.pathname.endsWith('/logout'))return send({});
+  if(url.pathname.endsWith('/mfc_trust_device')) {
+    assert.equal(level(req),'aal2');assert.match(data.device_hash,/^[0-9a-f]{64}$/);return send(null);
+  }
+  if(url.pathname.endsWith('/mfc_forget_devices'))return send(null);
+  if(url.pathname.endsWith('/mfc-device-login')) return data.code==='123456'?send(auth('aal2')):send({error:'device_denied'},403);
   if(url.pathname.endsWith('/user')) {
     if(req.method()==='PUT'){changedPasswordWith=level(req);if(factors.some(f=>f.status==='verified')&&level(req)!=='aal2')return send({error_code:'insufficient_aal'},422);return send(user);}
     return send({...user,factors});
@@ -116,6 +121,25 @@ let browser;
   await second.evaluate(()=>syncData().catch(()=>{}));await second.locator('#mfa-login').waitFor();
   assert.equal(await second.evaluate(()=>me),null);assert.equal(await second.evaluate(()=>db),null);
   await code(second,'mfa-login');await second.locator('header').waitFor();
+  assert.deepEqual(errors,[]);
+  await second.locator('[data-action=profile]').click();
+  await second.locator('[data-action=trust-device]').click();
+  await second.locator('#trust-browser [type=submit]').click();
+  await second.waitForFunction(()=>!!trustedBrowser());
+  await second.keyboard.press('Escape');
+  await second.locator('[data-action=exit]').click();
+  await second.locator('#device-login').waitFor();
+  await second.locator('[data-action=choose-login][data-id=password]').click();
+  await second.locator('#pass').waitFor();await second.screenshot({path:path.join(artifacts,'signin-desktop.png')});
+  await second.setViewportSize({width:360,height:800});
+  await second.locator('[data-action=choose-login][data-id=code]').click();
+  await second.screenshot({path:path.join(artifacts,'signin-code-mobile.png')});
+  assert.ok(await second.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await code(second,'device-login','000000');await second.locator('#notice.error').waitFor();
+  assert.equal(await second.evaluate(()=>me),null);
+  await code(second,'device-login');await second.locator('header').waitFor();
+  await second.locator('[data-action=profile]').click();await second.locator('[data-action=forget-devices]').click();
+  await second.locator('[data-action=confirm]').click();await second.waitForFunction(()=>!trustedBrowser());
   assert.deepEqual(errors,[]);
   fs.writeFileSync(path.join(artifacts,'mfa-report.json'),JSON.stringify({passed:true,realUsersEnrolled:0,browserErrors:errors,checks:['optional enrollment and cancellation','invalid enrollment code','no secret or password in storage','AAL2 session restoration','challenge before protected data','invalid login code','AAL1 restored tab challenge','password change with AAL2','disable requires fresh valid code','ordinary login after opt-out','MFA enabled elsewhere locks AAL1 workspace']},null,2));
   console.log('Optional MFA browser flows: passed; no production users enrolled');

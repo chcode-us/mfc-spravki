@@ -161,23 +161,154 @@
     .security-factor{flex-wrap:wrap}.security-panel{padding:14px}.signin h2{font-size:29px}
   }
 }
-/* Матовая подложка для всех действий, включая иконки и прежние plain-кнопки. */
+/* Действия, переключатели и навигация */
 @media screen {
-  #app button,#modal button{background:#e8eef4;background-image:none;color:#293d53;border:1px solid #bdcad8;box-shadow:none;text-shadow:none}
-  #app button:hover,#modal button:hover{background:#dce5ef;border-color:#94a8bf;color:#21364e}
-  #app button.primary,#modal button.primary,#app nav button.active,#app .switches button.active,
-  #app .section-item[aria-pressed="true"]{background:#913348;color:#fff;border-color:#913348;box-shadow:none}
-  #app button.primary:hover,#modal button.primary:hover,#app nav button.active:hover,
-  #app .switches button.active:hover,#app .section-item[aria-pressed="true"]:hover{background:#7c2a3d;color:#fff;border-color:#7c2a3d}
-  #app button.red,#modal button.red{background:#f5e5e8;color:#8b2e3d;border-color:#d8b7c0}
-  #app button.red:hover,#modal button.red:hover{background:#ecd6dc;color:#762433;border-color:#c995a4}
-  #app button:disabled,#modal button:disabled{opacity:.6;cursor:wait}
-  #archive .rec-footer .ib{background:#e8eef4;color:#344d69;border-color:#c4d0de;min-width:36px}
-  #archive .scan-button,#archive .portal-controls button[data-action="filters"]{background:#e8eef4;color:#293d53;border-color:#bdcad8}
-  #archive .section-item[aria-pressed="true"] b{background:#f7edf0;color:#7c2a3d}
-  .density{background:#d9e2ec;padding:4px;gap:4px}
-  #app .density button[aria-pressed="true"],#app .density button.active{background:#c9d7e7;color:#213c5c;border-color:#91a9c5}
+  :root {
+    --action: #a92c46;
+    --action-hover: #882039;
+    --selected: #f9e6e9;
+    --selected-ink: #89233a;
+    --quiet: #eff2f6;
+    --quiet-ink: #354359;
+  }
+  :is(#app, #modal) button {
+    border: 1px solid transparent;
+    border-radius: 12px;
+    color: var(--quiet-ink);
+    background: var(--quiet);
+    box-shadow: none;
+    font-weight: 570;
+    transition: background-color .16s ease, border-color .16s ease, transform .14s ease;
+  }
+  :is(#app, #modal) button:hover {
+    background: #dfe6ee;
+    color: #23344c;
+  }
+  :is(#app, #modal) button:focus-visible {
+    outline: 3px solid #295fa8;
+    outline-offset: 3px;
+  }
+  :is(#app, #modal) button.primary, #archive aside > button.primary {
+    background: var(--action);
+    color: white;
+    font-weight: 650;
+    min-height: 46px;
+    justify-content: center;
+  }
+  :is(#app, #modal) button.primary:hover, #archive aside > button.primary:hover {
+    background: var(--action-hover);
+    color: white;
+  }
+  :is(#app, #modal) button.red, #app .ib:is([data-action="cancel"][title="Аннулировать"], [data-action="delete"]) {
+    color: #942033;
+    background: #fceded;
+  }
+  :is(#app, #modal) button.red:hover, #app .ib:is([data-action="cancel"][title="Аннулировать"], [data-action="delete"]):hover {
+    background: #fad8db;
+    color: #761422;
+  }
+  :is(#app, #modal) button.ib, #archive .rec-footer button.ib {
+    border-radius: 50%;
+    min-width: 36px;
+    min-height: 36px;
+    padding: 7px;
+  }
+  #app button.plain:not(.ib), #modal button.plain:not(.ib) { padding-inline: 14px; }
+  #app .identity { gap: 10px; }
+  #app button.profile { background: white; padding: 5px 8px; }
+  #app button.profile:hover { background: var(--quiet); }
+  #app header nav button {
+    position: relative;
+    background: white;
+    border-radius: 10px;
+    color: #414f60;
+    font-weight: 600;
+  }
+  #app header nav button:hover { background: var(--quiet); }
+  #app header nav button.active {
+    color: var(--selected-ink);
+    background: var(--selected);
+  }
+  #app header nav button.active::after {
+    content: "";
+    position: absolute;
+    inset: auto 16px 0;
+    height: 3px;
+    border-radius: 3px;
+    background: var(--action);
+  }
+  #app .shortcuts button, #app .switches button, #archive .portal-controls button[data-action="filters"] {
+    border-radius: 24px;
+    background: white;
+    border-color: #ccd5de;
+    color: var(--quiet-ink);
+  }
+  #app .shortcuts button:hover, #app .switches button:hover, #archive .portal-controls button[data-action="filters"]:hover {
+    background: #fff7f7;
+    border-color: #c7929f;
+  }
+  #app .switches button.active, #app .archive-tools button.active,
+  #archive .portal-controls button[data-action="filters"]:is([aria-expanded="true"], .has-filter) {
+    color: white;
+    background: #34384b;
+    border-color: #34384b;
+    transition: none;
+  }
+  #app .density {
+    gap: 2px;
+    padding: 3px;
+    border-radius: 22px;
+    background: #dfe5ec;
+  }
+  #app .density button { background: #dfe5ec; min-height: 34px; min-width: 34px; }
+  #app .density button:is([aria-pressed="true"], .active) { background: white; color: var(--action); }
+  #app button.card { background: white; color: #222c3c; border-color: #cdd6e0; border-radius: 16px; }
+  #app button.card:hover { background: #fffcfa; border-color: #b15d72; }
+  #app .card .trailing { color: #59697f; }
+  #app .card:hover .trailing { color: var(--action); }
+  #app .favorite[aria-pressed="true"] { background: #fff0c8; }
+  #app .pin[aria-pressed="true"] { background: var(--selected); color: var(--selected-ink); }
+  #archive .portal-layout aside { background: white; }
+  #archive .scan-button { background: var(--quiet); justify-content: center; }
+  #archive button.section-item, #archive .transfer button.plain {
+    background: white;
+    color: var(--quiet-ink);
+    padding-inline: 11px;
+    border-radius: 10px;
+  }
+  #archive button.section-item:hover, #archive .transfer button.plain:hover { background: var(--quiet); }
+  #archive button.section-item[aria-pressed="true"] {
+    background: var(--selected);
+    color: var(--selected-ink);
+    border-color: transparent;
+    font-weight: 650;
+  }
+  #archive .section-item b { background: var(--quiet); border-radius: 12px; }
+  #archive .section-item[aria-pressed="true"] b { background: white; color: var(--selected-ink); }
+  #archive .rec-footer .actions { gap: 7px; }
+  #app button:is(.rec-title, .copy-id, .link) {
+    background: white;
+    border: 0;
+    border-radius: 4px;
+    color: #273549;
+    font-weight: 640;
+  }
+  #app button:is(.rec-title, .copy-id, .link):hover {
+    color: var(--action-hover);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  #archive button.copy-id { color: #526179; }
+  #archive .copy-id svg { color: inherit; }
+  @media (max-width: 1090px) {
+    #archive button.section-item, #archive .transfer button.plain { background: #f2f5f8; }
+  }
   @media(max-width:740px){
+    #app .identity { gap: 3px; }
+    #app header nav button:not(.active) { background: #f1f4f8; }
+    #app button.profile { padding: 4px; }
+    #archive .rec-footer { flex-wrap: wrap; }
+    #archive .rec-footer .actions { gap: 5px; }
     #archive .section-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;text-align:left;padding:11px 10px;align-content:start}
     #archive .section-item svg{grid-column:1;grid-row:1}#archive .section-item b{grid-column:2;grid-row:1;margin:0}
     #archive .section-item span{grid-column:1/-1;overflow-wrap:normal;hyphens:auto}

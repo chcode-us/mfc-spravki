@@ -1,0 +1,102 @@
+@media screen {
+  .login {
+    background: #f0ede8;
+    grid-template-columns: minmax(0, 1fr) minmax(0, .95fr);
+    padding: clamp(16px, 3.2vw, 56px);
+    gap: clamp(20px, 4vw, 80px);
+  }
+  .login .cover {
+    border-radius: 26px;
+    background: linear-gradient(160deg, #fff5e3, #fbdbc1);
+    border: 1px solid #e0cbb8;
+    padding: clamp(24px, 4vw, 62px);
+  }
+  .login .cover .intro { left: clamp(24px, 4vw, 62px); top: 18%; }
+  .login .cover .intro h1 { font-size: clamp(42px, min(5vw, 7.4vh), 84px); }
+  .login .cover .intro p { font-size: clamp(16px, min(1.37vw, 2.2vh), 21px); }
+  .login .access { flex-direction: column; background: transparent; padding: 66px 0; gap: 20px; }
+  .login .signin {
+    width: min(100%, 470px);
+    padding: clamp(22px, 3vw, 42px);
+    border: 1px solid #d5ccc8;
+    border-radius: 22px;
+    background: #fffdfa;
+    box-shadow: 0 10px 40px rgb(65 40 45 / 6%);
+  }
+  .signin h2 { font-size: clamp(26px, 3vw, 36px); color: #382e36; }
+  .login-choice {
+    display: grid;
+    grid-template-columns: 2fr 3fr;
+    padding: 5px;
+    background: #eee8e4;
+    border-radius: 16px;
+    margin: 24px 0;
+    gap: 4px;
+  }
+  #app .login-choice button {
+    font-size: 14px;
+    min-height: 46px;
+    padding: 8px;
+    color: #54454c;
+    background: #eee8e4;
+    font-weight: 580;
+    transition: transform .14s ease;
+  }
+  #app .login-choice button:hover { background: #f6f2ef; }
+  #app .login-choice button[aria-pressed=true] {
+    background: white;
+    color: var(--selected-ink);
+    font-weight: 680;
+    border-color: #decbc6;
+  }
+  #app .signin .primary {
+    width: 100%;
+    min-height: 52px;
+    padding: 12px 20px;
+    border-radius: 26px;
+    font-size: 16px;
+    gap: 12px;
+  }
+  #app .login .help button {
+    border-radius: 22px;
+    background: #fffdfa;
+    color: #60414b;
+    min-height: 42px;
+    padding-inline: 17px;
+  }
+  #app .login .help button:hover { background: #fff1f0; }
+  #app .with-icon button { background: white; color: #625460; }
+  #app .with-icon button:hover { background: #f4edec; }
+  #app .login input:focus-visible { outline: 2px solid #9c3d53; outline-offset: 1px; }
+  #app .login input[type=checkbox] { accent-color: var(--action); }
+  .login .with-icon > svg { color: #695b65; }
+  #app #mfa-login button, #app .signin [data-action=resume-session] { margin-top: 12px; }
+  .signin #login { margin-top: 12px; }
+  #device-panel p { color: #554952; line-height: 1.6; }
+  #device-login label { margin: 18px 0; }
+  #device-login input { font-size: 22px; letter-spacing: .16em; }
+  #device-login button svg { order: 1; }
+  #app #device-panel [data-action=choose-login] { margin-top: 22px; }
+  .login .footnote { position: static; margin: 0; color: #625962; }
+  .login .help { top: 4px; right: 0; }
+  @media (max-width: 840px) {
+    .login { display: flex; flex-direction: column; padding: 12px; gap: 16px; }
+    .login .cover { height: 165px; flex: none; padding: 18px 22px; border-radius: 18px; }
+    .login .cover::before { width: 48%; left: auto; right: 0; height: 100%; mask-image: linear-gradient(90deg, transparent, black 20%); }
+    .login .cover .intro { left: 22px; top: 64px; }
+    .login .cover .intro h1 { font-size: clamp(26px, 5vw, 38px); }
+    .login .intro p { display: none; }
+    .login .access { display: flex; padding: 0; gap: 14px; }
+    .login .help { position: static; order: 2; }
+    .login .signin { margin: 0; }
+  }
+  @media (max-width: 460px) {
+    #app .login-choice button { font-size: 13px; padding-inline: 3px; gap: 5px; }
+    #app .login-choice svg { display: none; }
+    .login .signin { padding: 22px 18px; }
+  }
+  @media (max-width: 350px) {
+    .login .cover .intro h1 { font-size: 23px; }
+    .login .cover::before { width: 44%; }
+  }
+}

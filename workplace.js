@@ -1,6 +1,6 @@
 "use strict";
 
-const release = "2.3.1";
+const release = "2.4.0";
 let lastActive = Date.now();
 let activeDraft = null;
 let draftFailed = false;
@@ -77,6 +77,7 @@ function profile() {
     "Моя учётная запись",
     `<div class="staff">${icon("user-round")}<div>${e(me.name)}<small>${e(me.job)} · ${e(me.login)}</small></div></div>
     <section class="security-panel"><h3>Защита входа</h3><p>Код из приложения на телефоне — дополнительный шаг после пароля.</p>${btn("mfa-settings", "Аутентификатор", "lock-keyhole")}</section>
+    ${assurance() === "aal2" ? `<section class="security-panel"><h3>Вход по коду</h3><p>На личном устройстве можно входить по коду из приложения в течение 30 дней.</p><div class="actions">${btn("trust-device", "Доверять этому браузеру")}${btn("forget-devices", "Отключить все устройства")}</div></section>` : ""}
     <h3>Смена пароля</h3>
     <form id="passwordChange">
     ${field("Текущий пароль", "currentPassword", "", "password", 'required autocomplete="current-password"')}
