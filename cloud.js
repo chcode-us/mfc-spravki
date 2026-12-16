@@ -19,6 +19,8 @@ let session = null,
   refreshPending = null,
   writing = 0;
 const messages = {
+  manual_linking_disabled: "Администратору нужно включить привязку аккаунтов в настройках входа.",
+  identity_already_exists: "Этот аккаунт уже привязан к другому профилю.",
   device_denied: "Вход не подтверждён. Проверьте код. После нескольких попыток подождите 10 минут или войдите с паролем.",
   MFC_DENIED: "Нет доступа. Обратитесь к администратору.",
   MFC_MFA_REQUIRED: "Подтвердите вход кодом из аутентификатора.",
@@ -61,6 +63,8 @@ async function request(path, data, token, method = "POST") {
     messages[code] ||
       (response.status === 429
         ? "Слишком много запросов. Повторите позже."
+        : path.includes("grant_type=pkce")
+          ? "Google не подтвердил вход. Повторите попытку."
         : path.includes("/token?")
           ? "Неверный логин или пароль."
           : response.status === 401 || response.status === 403

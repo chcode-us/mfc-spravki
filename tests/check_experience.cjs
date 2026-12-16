@@ -46,6 +46,7 @@ async function mock(route) {
   await new Promise((resolve) => setTimeout(resolve, 35));
   if (url.pathname.includes('/token')) { const isAdmin=data.email?.startsWith('admin@')||data.refresh_token==='admin-refresh'; if(url.search.includes('refresh_token'))refreshes++;else passwordLogins++;return send({access_token:isAdmin?'admin-token':'operator-token',refresh_token:isAdmin?'admin-refresh':'operator-refresh',expires_at:Math.floor(Date.now()/1000)+3600}); }
   if (url.pathname.includes('/logout')) return send({});
+  if (url.pathname === '/auth/v1/settings') return send({external:{google:false}});
   if (url.pathname === '/auth/v1/user') return send({id:owner.id,factors:[]});
   if (op === 'mfc_read') { if(temporaryReadFailure){temporaryReadFailure=false;return send({message:'temporary'},503);}if(deniedRead)return send({message:'MFC_DENIED'},403);return send(data.scope === 'audit' ? [] : {...state, users:owner.role === 'admin' ? users : [owner], me:owner.id, role:owner.role, personal:personal.get(owner.id)}); }
   if (op === 'mfc_personal') { const store = personal.get(owner.id); if(data.v === null) delete store[data.k];else store[data.k]=data.v; return send(true); }
@@ -121,6 +122,13 @@ let browser;
     return;
   }
   assert.equal(await page.locator('.form-card,.cards article,.cards > *').count()>0,true);
+  await page.locator('.switches [data-id="Стоматология"]').click();
+  const dentalIds = await page.locator('.cards [data-action=fill]').evaluateAll(nodes=>nodes.map(el=>el.dataset.id));
+  assert.deepEqual(dentalIds,['40','66','67','68','69','70','71','72','73','74','75','76']);
+  await page.locator('#search').fill('ортодонт');
+  assert.equal(await page.locator('.cards [data-action=fill]').count(),1);
+  await page.locator('#search').fill('');
+  await page.locator('.switches [data-id=""]').click();
   await page.screenshot({path:path.join(artifacts,'catalog.png'),fullPage:true});
   await page.locator('[data-action=fill]').first().click();
   await page.waitForFunction(()=>document.querySelector('#number-preview')?.dataset.number);

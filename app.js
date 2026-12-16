@@ -86,7 +86,8 @@ function login() {
  <label class="inline"><input name="remember" type="checkbox" ${localStorage.getItem(key + "-login") ? "checked" : ""}>Запомнить логин</label>
  <button class="primary" type="submit">Войти ${icon("arrow-right", 20)}</button>
  </form>
- <div id="device-panel" hidden></div></div><div class="footnote">${icon("hard-drive", 16)}Общий реестр <span>·</span> Версия ${release}</div></section></main>`;
+ <div id="device-panel" hidden></div>${googleButton()}</div><div class="footnote">${icon("hard-drive", 16)}Общий реестр <span>·</span> Версия ${release}</div></section></main>`;
+  checkGoogle($(".signin .google-entry"));
   chooseLogin(trustedBrowser() ? "code" : "password", false);
 }
 const screens = {
@@ -148,18 +149,28 @@ function catalogPage() {
   $("#main").innerHTML = catalogTop();
   renderCatalog();
 }
+function dentalTemplate(t) {
+  return t.group === "Медицина" && (/^(СТ-|ЗУБ-)/i.test(t.code) || /стоматолог|ортодонт|зубн|зуба/i.test(t.title));
+}
 function renderCatalog() {
   const fav = admin() ? [] : favorites();
   if ($("#num-favorites")) $("#num-favorites").textContent = fav.length;
   $$(".density button").forEach((el) =>
     el.setAttribute("aria-pressed", String((el.dataset.action === "list") === compact())),
   );
-  $$(".switches button").forEach((el) => el.classList.toggle("active", el.dataset.id === group));
-  const list = db.templates.filter(
-    (t) =>
-      (group === "Избранное" ? fav.includes(t.id) : !group || group === t.group) &&
-      matches($("#search").value, t.title, t.code, t.num, t.group),
-  );
+  $$(".switches button").forEach((el) => {
+    const active = el.dataset.id === group;
+    el.classList.toggle("active", active);
+    el.setAttribute("aria-pressed", String(active));
+  });
+  const query = $("#search").value;
+  const list = db.templates.filter((t) => {
+    const dental = dentalTemplate(t);
+    if (group === "Избранное" && !fav.includes(t.id)) return false;
+    if (group === "Стоматология" && !dental) return false;
+    if (groups.includes(group) && group !== t.group) return false;
+    return matches(query, t.title, t.code, t.num, t.group, dental ? "Стоматология" : "");
+  });
   $("#results").innerHTML =
     `<div class="total">Найдено справок · ${list.length}</div><div class="cards ${compact() ? "compact" : ""}">` +
     list
@@ -925,6 +936,10 @@ document.addEventListener("click", async (ev) => {
         break;
       case "choose-login":
         chooseLogin(id);
+        break;
+      case "google-link":
+      case "google-login":
+        await startGoogle(a === "google-link", b);
         break;
       case "trust-device":
         await trustBrowser();

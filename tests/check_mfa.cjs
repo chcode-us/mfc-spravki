@@ -4,6 +4,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
 const { chromium } = require('playwright');
+const { createHash } = require('node:crypto');
+let googleEnabled = false;
+let googleChallenge;
+let googleRedirect;
+let linked = false;
+let denyStaff = false;
 const root = path.resolve(__dirname, '..');
 const artifacts = path.resolve(process.env.MFC_ARTIFACTS || path.join(root, 'test-results'));
 fs.mkdirSync(artifacts, {recursive:true});
@@ -29,8 +35,27 @@ async function mock(route) {
   const send=(json,status=200)=>route.fulfill({status,json,headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*'}});
   if(req.method()==='OPTIONS')return route.fulfill({status:204,headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*'}});
   await new Promise(resolve=>setTimeout(resolve,25));
+  if(url.pathname.endsWith('/authorize')) {
+    assert.equal(url.searchParams.get('provider'),'google');
+    assert.equal(url.searchParams.get('prompt'),'select_account');
+    assert.equal(url.searchParams.get('code_challenge_method'),'s256');
+    googleChallenge=url.searchParams.get('code_challenge');
+    googleRedirect=url.searchParams.get('redirect_to');
+    if(url.pathname.includes('identities')) {
+      assert.equal(level(req),'aal2');
+      linked=true;
+      return send({url:'https://accounts.google.com/test-choice'});
+    }
+    return route.fulfill({status:302,headers:{location:googleRedirect+'?code=test-code'}});
+  }
+  if(url.searchParams.get('grant_type')==='pkce') {
+    assert.equal(data.auth_code,'test-code');
+    assert.equal(createHash('sha256').update(data.code_verifier).digest('base64url'),googleChallenge);
+    return send({...auth('aal1'),user:{id:user.id,identities:[{provider:'google'}]},provider_token:'fixture-provider-token'});
+  }
   if(url.pathname.endsWith('/token')) return send(auth(url.search.includes('refresh_token')?(factors.some(f=>f.status==='verified')?refreshLevels.get(data.refresh_token):'aal1'):'aal1'));
   if(url.pathname.endsWith('/logout'))return send({});
+  if(url.pathname.endsWith('/settings'))return send({external:{google:googleEnabled}});
   if(url.pathname.endsWith('/mfc_trust_device')) {
     assert.equal(level(req),'aal2');assert.match(data.device_hash,/^[0-9a-f]{64}$/);return send(null);
   }
@@ -38,7 +63,7 @@ async function mock(route) {
   if(url.pathname.endsWith('/mfc-device-login')) return data.code==='123456'?send(auth('aal2')):send({error:'device_denied'},403);
   if(url.pathname.endsWith('/user')) {
     if(req.method()==='PUT'){changedPasswordWith=level(req);if(factors.some(f=>f.status==='verified')&&level(req)!=='aal2')return send({error_code:'insufficient_aal'},422);return send(user);}
-    return send({...user,factors});
+    return send({...user,factors,identities:linked?[{provider:'google'}]:[]});
   }
   if(url.pathname.endsWith('/factors')) {
     const id=crypto.randomUUID();factors.push({id,factor_type:'totp',status:'unverified',friendly_name:data.friendly_name});
@@ -57,6 +82,7 @@ async function mock(route) {
   }
   if(url.pathname.endsWith('/mfc_read')) {
     reads++;
+    if(denyStaff)return send({message:'MFC_DENIED'},403);
     if(factors.some(f=>f.status==='verified')&&level(req)!=='aal2')return send({message:'MFC_MFA_REQUIRED'},400);
     return send({me:user.id,role:user.role,users:[user],templates:[],offices:[],records:[],personal:{},rev:1,configRev:1});
   }
@@ -140,6 +166,33 @@ let browser;
   await code(second,'device-login');await second.locator('header').waitFor();
   await second.locator('[data-action=profile]').click();await second.locator('[data-action=forget-devices]').click();
   await second.locator('[data-action=confirm]').click();await second.waitForFunction(()=>!trustedBrowser());
+  await second.emulateMedia({reducedMotion:'reduce'});
+  await context.route('https://accounts.google.com/**',r=>r.fulfill({status:302,headers:{location:googleRedirect+'?code=test-code'}}));
+  googleEnabled=true;
+  await second.keyboard.press('Escape');
+  await second.locator('[data-action=profile]').click();
+  await second.locator('[data-action=google-link]').click();
+  await second.locator('#mfa-login').waitFor();
+  assert.equal(googleRedirect,base);
+  assert.equal(second.url(),base);
+  await code(second,'mfa-login');await second.locator('header').waitFor();
+  await second.locator('[data-action=profile]').click();
+  await second.getByText('Аккаунт Google привязан.').waitFor();
+  await second.keyboard.press('Escape');
+  await second.locator('[data-action=exit]').click();
+  const beforeGoogle=reads;
+  await second.locator('[data-action=google-login]').click();
+  await second.locator('#mfa-login').waitFor();
+  assert.equal(reads,beforeGoogle);
+  await code(second,'mfa-login');await second.locator('header').waitFor();
+  assert.equal(await second.evaluate(()=>JSON.stringify(sessionStorage).includes('fixture-provider-token')),false);
+  await second.locator('[data-action=exit]').click();
+  factors.length=0;
+  denyStaff=true;
+  await second.locator('[data-action=google-login]').click();
+  await second.locator('#login').waitFor();
+  await second.locator('#notice.error').waitFor();
+  assert.equal(await second.evaluate(()=>!!me||!!db||!!savedSession()),false);
   assert.deepEqual(errors,[]);
   fs.writeFileSync(path.join(artifacts,'mfa-report.json'),JSON.stringify({passed:true,realUsersEnrolled:0,browserErrors:errors,checks:['optional enrollment and cancellation','invalid enrollment code','no secret or password in storage','AAL2 session restoration','challenge before protected data','invalid login code','AAL1 restored tab challenge','password change with AAL2','disable requires fresh valid code','ordinary login after opt-out','MFA enabled elsewhere locks AAL1 workspace']},null,2));
   console.log('Optional MFA browser flows: passed; no production users enrolled');

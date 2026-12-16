@@ -1,6 +1,6 @@
 "use strict";
 
-const release = "2.4.0";
+const release = "2.5.0";
 let lastActive = Date.now();
 let activeDraft = null;
 let draftFailed = false;
@@ -42,6 +42,7 @@ async function authenticate(d) {
 async function startApp() {
   const saved = savedSession();
   try {
+    if (await googleCallback(saved)) return;
     const auth = saved?.auth;
     if (!auth || typeof auth.access_token !== "string" || typeof auth.refresh_token !== "string" || !Number.isFinite(auth.expires_at) || !Number.isFinite(saved.lastActive)) {
       try { sessionStorage.removeItem(sessionKey); } catch { /* Хранилище недоступно. */ }
@@ -78,6 +79,7 @@ function profile() {
     `<div class="staff">${icon("user-round")}<div>${e(me.name)}<small>${e(me.job)} · ${e(me.login)}</small></div></div>
     <section class="security-panel"><h3>Защита входа</h3><p>Код из приложения на телефоне — дополнительный шаг после пароля.</p>${btn("mfa-settings", "Аутентификатор", "lock-keyhole")}</section>
     ${assurance() === "aal2" ? `<section class="security-panel"><h3>Вход по коду</h3><p>На личном устройстве можно входить по коду из приложения в течение 30 дней.</p><div class="actions">${btn("trust-device", "Доверять этому браузеру")}${btn("forget-devices", "Отключить все устройства")}</div></section>` : ""}
+    ${googleButton(true)}
     <h3>Смена пароля</h3>
     <form id="passwordChange">
     ${field("Текущий пароль", "currentPassword", "", "password", 'required autocomplete="current-password"')}
@@ -86,6 +88,7 @@ function profile() {
     <div class="bottom actions">${btn("close", "Отмена")}${submit("Сменить пароль", "key-round")}</div>
     </form>`,
   );
+  checkGoogle($("#modal .google-entry"), true);
 }
 async function setPassword(d) {
   ensure(d.password === d.repeatPassword, "Пароли не совпадают");
@@ -141,7 +144,7 @@ function catalogTop() {
     `<div class="catalog-title"><h2>Каталог справок</h2><div class="density">
    ${ib("tiles", "Карточки", "layout-grid")}${ib("list", "Список", "list")}</div></div>
    <div class="toolbar">${search("Найти по названию, номеру или коду формы")}
-    <div class="switches">${["", ...groups, ...(admin() ? [] : ["Избранное"])].map((g) => btn("group", g || "Все", g === "Избранное" ? "star" : "", "", g)).join("")}</div>
+    <div class="switches">${["", ...groups, "Стоматология", ...(admin() ? [] : ["Избранное"])].map((g) => btn("group", g || "Все", g === "Избранное" ? "star" : "", "", g)).join("")}</div>
    </div><div id="results"></div>`
   );
 }
