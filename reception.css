@@ -40,3 +40,55 @@
   #archive .rec-footer { background:#faf8f5; }
   @media(max-width:740px) { #archive .portal-intro::after { grid-row:1; } #archive .portal-intro h1 { grid-column:1; } }
 }
+
+@media screen {
+  .login .cover { display:flex; flex-direction:column; justify-content:space-between; background:#392a2e; border:0; }
+  .login .cover::before { inset:0; width:100%; height:100%; min-height:0; mask-image:none;
+    background:linear-gradient(180deg,rgba(32,18,24,.55),transparent 25%,rgba(32,18,24,.12) 48%,rgba(32,18,24,.9)),url(./assets/reception.jpg) 52% center/cover no-repeat; }
+  .login .cover .intro { position:static; }
+  .login .cover .logo,.login .cover .intro h1,.login .cover .intro p { color:white; }
+  .login .cover .logo img { filter:brightness(0) invert(1); }
+  .login .signin { border-radius:18px; border-top:4px solid #792b41; }
+  .login .signin h2 { font-size:clamp(24px,2.4vw,34px); line-height:1.15; }
+  .login .login-choice { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; padding:0; margin:20px 0; background:none; }
+  #app .login-choice button { display:flex; align-items:center; justify-content:flex-start; text-align:left; gap:9px; padding:11px 9px;
+    background:#f6f3ef; border:1px solid #cec5c0; border-radius:10px; min-height:62px; color:#493b40; }
+  #app .login-choice button[aria-pressed=true] { border-color:#87374e; background:#f6e8ed; color:#69253a; }
+  #app .login-choice small { display:block; font-size:11px; font-weight:500; line-height:1.5; color:#62555c; }
+  #app .login-choice svg { display:block; flex:none; }
+  #app .signin .primary { border-radius:10px; }
+  #caps-hint { color:#833c16; }
+  .queue-desk { grid-template-columns:minmax(155px,26%) minmax(0,1fr); background:#fffdfa; }
+  .queue-desk img { max-height:240px; }
+  .queue-desk>div { padding:clamp(16px,2.5vw,32px); }
+  .purpose-pick { display:flex; flex-wrap:wrap; gap:8px; min-width:0; margin:0; border:0; padding:0; }
+  .purpose-pick legend { padding:0; margin:0 0 12px; font-weight:700; color:#432e36; }
+  .queue-desk .purpose-pick label { display:flex; align-items:center; gap:7px; width:auto; margin:0; padding:9px 12px; min-height:40px;
+    background:#f7f5f2; border:1px solid #cec7c3; border-radius:9px; color:#443a3f; cursor:pointer; }
+  .purpose-pick label:has(:checked) { background:#f6e8ed; border-color:#87374e; color:#69253a; }
+  .purpose-pick input[type=radio] { appearance:auto; width:16px; height:16px; margin:0; padding:0; flex:none; accent-color:#792b41; }
+  .queue-tools { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin:0 0 14px; }
+  #ticket-filters { display:flex; flex-wrap:wrap; gap:6px; }
+  #app #ticket-filters button { min-height:40px; padding:7px 10px; background:#f4f1ed; border:1px solid #cec6c1; color:#493d43; border-radius:8px; }
+  #app #ticket-filters [aria-pressed=true] { background:#692c40; color:white; border-color:#692c40; }
+  #ticket-filters b { font-variant-numeric:tabular-nums; }
+  .queue-search { position:relative; margin:0; max-width:100%; }
+  .queue-search svg { position:absolute; left:12px; top:50%; transform:translateY(-50%); pointer-events:none; color:#665760; }
+  .queue-search input { margin:0; padding-left:40px; }
+  @media(max-width:840px) {
+    .login .cover { justify-content:center; padding:16px 22px; gap:8px; height:auto; min-height:138px; }
+    .login .cover::before { background:linear-gradient(90deg,rgba(35,21,29,.92),rgba(35,21,29,.68) 44%,transparent 80%),url(./assets/reception.jpg) 50% 37%/cover; }
+    .login .cover .intro h1 br { display:none; }
+    .login .cover .intro h1 { font-size:26px; }
+  }
+  @media(max-width:600px) {
+    .queue-desk { grid-template-columns:minmax(0,1fr); }
+    .queue-desk img { height:96px; object-position:50% 36%; }
+    .queue-desk .purpose-pick label { width:100%; }
+    .queue-search,.queue-search input,.queue-desk [data-action=ticket-issue] { width:100%; }
+    #ticket-filters { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:100%; }
+    #app #ticket-filters button { justify-content:space-between; transition:none; }
+    #app .login-choice button { gap:6px; }
+  }
+  @media(max-width:359px) { #app .login-choice svg { display:none; } }
+}

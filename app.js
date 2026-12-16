@@ -77,12 +77,15 @@ function login() {
   $("#notice").textContent = "";
   document.title = "Вход в систему · МФЦ";
   app.innerHTML = `<main class="login">
- <section class="cover">${logo}<div class="intro"><h1>Документы<br>и услуги</h1><p>Информационная система для сотрудников<br class="desktop"> многофункциональных центров</p></div></section>
+ <section class="cover">${logo}<div class="intro"><h1>Документы<br> и услуги</h1><p>Рабочее место сотрудника МФЦ</p></div></section>
  <section class="access"><div class="help">${btn("help", "Помощь", "circle-help", "plain")}</div>
- <div class="signin"><h2>Вход в систему</h2><div class="login-choice" role="group" aria-label="Способ входа">${btn("choose-login","Пароль","key-round","","password")}${btn("choose-login","Код из приложения","lock-keyhole","","code")}</div>
- <div id="service-notice">${archiveOnly ? maintenanceNotice : ""}</div><form id="login">
+ <div class="signin"><h2>Вход для сотрудников</h2><div class="login-choice" role="group" aria-label="Способ входа">
+ <button type="button" data-action="choose-login" data-id="password" aria-controls="login">${icon("key-round",22)}<span>По паролю<small>Логин сотрудника</small></span></button>
+ <button type="button" data-action="choose-login" data-id="code" aria-controls="device-panel">${icon("lock-keyhole",22)}<span>По коду<small>Аутентификатор</small></span></button></div>
+ <div id="service-notice"></div><form id="login">
  <label>Логин<span class="with-icon">${icon("user-round", 20)}<input name="login" required autocomplete="username" placeholder="Введите логин" value="${e(localStorage.getItem(key + "-login"))}"></span></label>
  <label>Пароль<span class="with-icon">${icon("lock-keyhole", 20)}<input id="pass" type="password" name="password" required autocomplete="current-password" placeholder="Введите пароль">${ib("eye", "Показать пароль", "eye")}</span></label>
+ <small id="caps-hint" hidden role="status">Включён Caps Lock</small>
  <label class="inline"><input name="remember" type="checkbox" ${localStorage.getItem(key + "-login") ? "checked" : ""}>Запомнить логин</label>
  <button class="primary" type="submit">Войти ${icon("arrow-right", 20)}</button>
  </form>
@@ -90,6 +93,12 @@ function login() {
   refreshLoginNotice();
   checkGoogle($(".signin .google-entry"));
   chooseLogin(trustedBrowser() ? "code" : "password", false);
+  const pass = $("#pass");
+  const hint = $("#caps-hint");
+  const updateCaps = event => { hint.hidden = !event.getModifierState("CapsLock"); };
+  pass.addEventListener("keydown", updateCaps);
+  pass.addEventListener("keyup", updateCaps);
+  pass.addEventListener("blur", () => { hint.hidden = true; });
 }
 const screens = {
   queue: ["Электронная очередь", "users-round", queuePage],

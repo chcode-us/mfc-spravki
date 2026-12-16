@@ -20,7 +20,7 @@ function chooseLogin(method, focus = true) {
       ? `<p>Для входа как <strong>${e(saved.login)}</strong> введите код с телефона.</p><form id="device-login">${mfaCodeField()}${submit("Войти по коду", "arrow-right")}</form>`
       : `<p>Для первого входа на этом устройстве нужен пароль. Затем в профиле подключите аутентификатор и нажмите «Доверять этому браузеру».</p>${btn("choose-login", "Войти с паролем", "key-round", "primary", "password")}`;
   }
-  if (focus) (code ? $("#device-login input") : $("#login [name=login]"))?.focus();
+  if (focus) (code ? $("#device-login input") || $("#device-panel button") : $("#login [name=login]"))?.focus();
 }
 
 async function trustBrowser() {

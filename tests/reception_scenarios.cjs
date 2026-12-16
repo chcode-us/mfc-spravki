@@ -49,9 +49,17 @@ module.exports = async function checkReception({page,context,state,users,signIn,
   await pdf.destroy();
   await page.emulateMedia({media:"screen"});
   await page.keyboard.press('Escape');
+  await page.getByLabel('Сверка оригиналов',{exact:true}).check();
   await click('issue'); await page.locator('.ticket-slip').waitFor(); await page.keyboard.press('Escape');
+  await page.locator('#ticket-search').fill('002');
+  assert.equal(await page.locator('.queue-table tbody tr').count(),1);
+  assert.ok((await page.locator('.queue-table tbody').innerText()).includes('Сверка оригиналов'));
+  await page.locator('#ticket-search').fill('');
   await click('cancel'); await page.locator('[data-action=confirm]').click();
   await page.getByText('Отменён',{exact:true}).waitFor();
+  await page.locator('#ticket-filters [data-id=closed]').click();
+  assert.equal(await page.locator('.queue-table tbody tr').count(),1);
+  assert.equal(await page.locator('.queue-table .cancelled').count(),1);
   await page.screenshot({path:path.join(artifacts,'reception-mobile.png')});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await page.locator('[data-action=exit]').click();

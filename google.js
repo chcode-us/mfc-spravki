@@ -19,6 +19,7 @@ async function checkGoogle(container, link = false) {
   try {
     const config = await request("/auth/v1/settings", undefined, null, "GET");
     if (!config?.external?.google) {
+      if (!link) container.hidden = true;
       status.textContent = "Вход через Google пока не подключён в этом центре.";
       return;
     }
