@@ -16,7 +16,7 @@ const office = { name:'Тестовый центр', address:'Тестовый �
 const today = new Date().toLocaleDateString('en-CA');
 const valueFor = (f) => f.type === 'table' ? [f.options.map(() => 'ТЕСТОВАЯ ЯЧЕЙКА')] : f.type === 'date' ? '2000-01-01' : f.type === 'select' ? f.options[0] : ['integer','number'].includes(f.type) ? '12' : f.type === 'time' ? '12:00' : 'Тестовое значение';
 const record = (t = catalog[0], id = '001-26-1234ABCD') => ({ id, applicant:'Тестовый Заявитель', date:today, created:new Date().toISOString(), template:structuredClone(t), office, values:t.fields.map(valueFor), staff:users[0].id, name:users[0].name, job:users[0].job, desk:'04', status:'Выдана', signature:'paper', token:'20000000-0000-4000-8000-000000000001' });
-const state = { templates:structuredClone(catalog), offices:[office,office,office], users, records:[record()], rev:1, configRev:1 };
+const state = { archiveOnly:false, templates:structuredClone(catalog), offices:[office,office,office], users, records:[record()], rev:1, configRev:1 };
 const personal = new Map(users.map((u) => [u.id, {}]));
 const reservations = new Map();
 let reservationCount = 0;
@@ -81,6 +81,7 @@ async function mock(route) {
     return send({ok:true});
   }
   if (op === 'mfc_verify') return send('issued');
+  if(url.pathname.endsWith('/mfc_service_mode')) return send(false);
   throw Error('Unexpected mocked request '+url.pathname);
 }
 async function signIn(page, role) {
@@ -102,6 +103,10 @@ let browser;
   await context.route('https://lffetyshtimphkpichjc.supabase.co/**',mock);
   context.on('page',p=>p.on('pageerror',err=>errors.push(err.message)));
   const page = await context.newPage();
+  if(process.env.MFC_RECEPTION_ONLY) {
+    await require('./reception_scenarios.cjs')({page,context,state,users,signIn,assert,artifacts});
+    assert.deepEqual(errors,[]); console.log('Reception browser flows and ticket PDF passed'); return;
+  }
   await signIn(page,'operator');
   await page.reload();await page.locator('header').waitFor();await page.locator('#preloader').waitFor({state:'detached'});
   assert.equal(passwordLogins,1,'reload must not require another password login');
@@ -369,6 +374,7 @@ let browser;
   await page.evaluate(()=>{lastActive=Date.now()-16*60*1000;persistSession();});
   await page.reload();await page.locator('#login').waitFor();assert.equal(await page.evaluate(()=>savedSession()),null,'idle timeout must survive reload');
   await signIn(page,'admin');deniedRead=true;await page.reload();await page.locator('#login').waitFor();assert.equal(await page.evaluate(()=>savedSession()),null,'blocked access must discard saved session');deniedRead=false;
+  await require('./reception_scenarios.cjs')({page,context,state,users,signIn,assert,artifacts});
   assert.deepEqual(errors,[]);
   const report={passed:true,pdfChecks,forms:catalog.length,pdfStats,browserErrors:errors,checks:['operator issuance, reserved number and duplication','required validation, preview and Escape','print cancellation and explicit printed status','portal filters and search shortcut','JSON and CSV download','revoke reason and restore','full database import/export','legacy localStorage preservation','template and staff creation','PDF layouts for every template and long text pagination','mobile and reduced motion']};
   fs.writeFileSync(path.join(artifacts,'test-report.json'),JSON.stringify(report,null,2));

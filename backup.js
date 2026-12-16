@@ -35,7 +35,7 @@ function validateDatabase(source) {
   const records = parseRecords(JSON.stringify({ format: "mfc-archive-1", records: value.records }));
   const string = (x, max = 240) => typeof x === "string" && x.length <= max;
   const users = value.users.map((u) => {
-    ensure(string(u.id) && /^[a-zA-Z0-9][a-zA-Z0-9_-]{2,39}$/.test(u.login) && ["admin", "operator"].includes(u.role) && [u.name, u.job, u.desk ?? ""].every((x) => string(x)) && u.name.trim() && u.job.trim(), "Некорректный профиль сотрудника");
+    ensure(string(u.id) && /^[a-zA-Z0-9][a-zA-Z0-9_-]{2,39}$/.test(u.login) && ["admin", "operator", "registrar"].includes(u.role) && [u.name, u.job, u.desk ?? ""].every((x) => string(x)) && u.name.trim() && u.job.trim(), "Некорректный профиль сотрудника");
     return { id: u.id, login: u.login.toLowerCase(), name: u.name, job: u.job, desk: u.desk || "", role: u.role, blocked: !!u.blocked };
   });
   ensure(new Set(users.map((u) => u.id)).size === users.length && new Set(users.map((u) => u.login)).size === users.length, "Повторяющиеся сотрудники в копии");
@@ -56,7 +56,9 @@ function validateDatabase(source) {
       ensure(d && d.id === item.item.slice(6) && string(d.templateId) && string(d.applicant) && string(d.date) && Array.isArray(d.fields) && Array.isArray(d.values) && d.fields.length === d.values.length && typeof d.updated === "number", "Повреждён черновик");
     }
   }
-  return { format: "mfc-database-2", users, templates: value.templates, offices: value.offices, records, personal, audit: Array.isArray(value.audit) ? value.audit : [], legacy: !!value.legacy };
+  const tickets = value.tickets ?? [];
+  ensure(Array.isArray(tickets) && tickets.every(t => t && Object.hasOwn(ticketLabels,t.status) && Number.isInteger(t.number) && t.number > 0 && ticketPurposes.includes(t.purpose)), "Повреждён реестр талонов");
+  return { format: "mfc-database-2", tickets, users, templates: value.templates, offices: value.offices, records, personal, audit: Array.isArray(value.audit) ? value.audit : [], legacy: !!value.legacy };
 }
 async function importDatabaseFile(file) {
   ensure(admin(), "Импорт доступен администратору");
@@ -72,7 +74,7 @@ async function importDatabaseFile(file) {
   }
   const newUsers = data.users.filter((u) => !db.users.some((x) => norm(x.login) === norm(u.login))).length;
   show("Перенос полной базы", `<p>Будут добавлены отсутствующие записи. Существующие справки, пароли и профили сохранятся. Шаблоны с совпадающим номером, кодом или ID будут пропущены.</p>
-    <div class="backup-summary">${[["Справки", data.records.length], ["Шаблоны", data.templates.length], ["Профили", data.users.length], ["Новые учётные записи", newUsers], ["Личные настройки / черновики", data.personal.length], ["События журнала", data.audit.length]].map(([label, total]) => '<div>' + e(label) + '<strong>' + total + '</strong></div>').join("")}</div>
+    <div class="backup-summary">${[["Справки", data.records.length], ["Талоны", data.tickets.length], ["Шаблоны", data.templates.length], ["Профили", data.users.length], ["Новые учётные записи", newUsers], ["Личные настройки / черновики", data.personal.length], ["События журнала", data.audit.length]].map(([label, total]) => '<div>' + e(label) + '<strong>' + total + '</strong></div>').join("")}</div>
     <p class="backup-note">Пароли и сеансы не входят в перенос. Новые учётные записи будут заблокированы; администратор задаст им пароль и откроет доступ в разделе «Сотрудники». Старые номера, даты, содержимое бланков и QR сохраняются. Исходная локальная база остаётся в браузере.</p>
     <label class="inline"><input id="restore-offices" type="checkbox" ${db.templates.length ? "" : "checked"} ${data.offices.length !== 3 ? "disabled" : ""}>Заменить текущие реквизиты отделений реквизитами из копии</label>
     <div class="actions bottom">${btn("close", "Отмена")}${btn("restore-database", "Добавить данные", "upload", "primary")}</div>`, true);
@@ -82,7 +84,7 @@ let pendingDatabaseImport = null;
 async function backupAction(action) {
   if (action === "backup") {
     ensure(admin());
-    show("Резервное копирование", `<p>Полная копия включает все справки независимо от фильтров, профили пользователей, шаблоны, реквизиты, черновики, личные настройки и журнал действий.</p><p class="backup-note">Файл содержит данные реестра. Храните его в закрытом месте. Пароли Supabase Auth и активные сеансы в копию не входят.</p><div class="actions bottom">${btn("close", "Закрыть")}${btn("backup-download", "Скачать полную базу JSON", "download", "primary")}</div>`);
+    show("Резервное копирование", `<p>Полная копия включает талоны и все справки независимо от фильтров, профили пользователей, шаблоны, реквизиты, черновики, личные настройки и журнал действий.</p><p class="backup-note">Файл содержит данные реестра. Храните его в закрытом месте. Пароли Supabase Auth и активные сеансы в копию не входят.</p><div class="actions bottom">${btn("close", "Закрыть")}${btn("backup-download", "Скачать полную базу JSON", "download", "primary")}</div>`);
     return true;
   }
   if (action === "backup-download") { modal.close(); await exportDatabase(); return true; }

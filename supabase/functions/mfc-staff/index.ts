@@ -63,7 +63,7 @@ Deno.serve(async (req) => {
         const logins = new Set<string>();
         const ids = new Set<string>();
         for (const profile of snapshot.users) {
-          if (typeof profile.id !== "string" || profile.id.length > 240 || !/^[a-z0-9][a-z0-9_-]{2,39}$/.test(profile.login) || !["admin", "operator"].includes(profile.role) || ![profile.name, profile.job, profile.desk].every((v) => typeof v === "string" && v.length <= 240) || !profile.name.trim() || !profile.job.trim() || logins.has(profile.login) || ids.has(profile.id)) throw Error("input");
+          if (typeof profile.id !== "string" || profile.id.length > 240 || !/^[a-z0-9][a-z0-9_-]{2,39}$/.test(profile.login) || !["admin", "operator", "registrar"].includes(profile.role) || ![profile.name, profile.job, profile.desk].every((v) => typeof v === "string" && v.length <= 240) || !profile.name.trim() || !profile.job.trim() || logins.has(profile.login) || ids.has(profile.id)) throw Error("input");
           logins.add(profile.login); ids.add(profile.id);
           const exists = current.users.find((u: {login: string}) => u.login === profile.login);
           if (exists) { mapping[profile.id] = exists.id; continue; }
@@ -84,7 +84,7 @@ Deno.serve(async (req) => {
     if (action === "add" || action === "edit") {
       if (
         !/^[a-z0-9][a-z0-9_-]{2,39}$/.test(details.login) ||
-        !["admin", "operator"].includes(details.role) ||
+        !["admin", "operator", "registrar"].includes(details.role) ||
         ![details.job, details.name, details.desk].every(
           (v) => typeof v === "string" && v.length <= 240,
         ) ||

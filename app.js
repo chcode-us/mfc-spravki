@@ -77,20 +77,24 @@ function login() {
   $("#notice").textContent = "";
   document.title = "Вход в систему · МФЦ";
   app.innerHTML = `<main class="login">
- <section class="cover">${logo}<div class="intro"><h1>Оформление<br>справок</h1><p>Информационная система для сотрудников<br class="desktop"> многофункциональных центров</p></div></section>
+ <section class="cover">${logo}<div class="intro"><h1>Документы<br>и услуги</h1><p>Информационная система для сотрудников<br class="desktop"> многофункциональных центров</p></div></section>
  <section class="access"><div class="help">${btn("help", "Помощь", "circle-help", "plain")}</div>
  <div class="signin"><h2>Вход в систему</h2><div class="login-choice" role="group" aria-label="Способ входа">${btn("choose-login","Пароль","key-round","","password")}${btn("choose-login","Код из приложения","lock-keyhole","","code")}</div>
- ${archiveOnly ? maintenanceNotice : ""}<form id="login">
+ <div id="service-notice">${archiveOnly ? maintenanceNotice : ""}</div><form id="login">
  <label>Логин<span class="with-icon">${icon("user-round", 20)}<input name="login" required autocomplete="username" placeholder="Введите логин" value="${e(localStorage.getItem(key + "-login"))}"></span></label>
  <label>Пароль<span class="with-icon">${icon("lock-keyhole", 20)}<input id="pass" type="password" name="password" required autocomplete="current-password" placeholder="Введите пароль">${ib("eye", "Показать пароль", "eye")}</span></label>
  <label class="inline"><input name="remember" type="checkbox" ${localStorage.getItem(key + "-login") ? "checked" : ""}>Запомнить логин</label>
  <button class="primary" type="submit">Войти ${icon("arrow-right", 20)}</button>
  </form>
  <div id="device-panel" hidden></div>${googleButton()}</div><div class="footnote">${icon("hard-drive", 16)}Общий реестр <span>·</span> Версия ${release}</div></section></main>`;
+  refreshLoginNotice();
   checkGoogle($(".signin .google-entry"));
   chooseLogin(trustedBrowser() ? "code" : "password", false);
 }
 const screens = {
+  queue: ["Электронная очередь", "users-round", queuePage],
+  reception: ["Регистратура", "file-plus-2", queuePage],
+  paused: ["Регистратура", "file-clock", () => { $("#main").innerHTML = heading("Регистратура временно закрыта","Выдача талонов возобновится после технических работ."); }],
   issue: ["Оформление", "file-plus-2", catalogPage],
   drafts: ["Черновики", "file-clock", draftsPage],
   archive: ["МоиДокументы", "folder-open", archive],
@@ -102,9 +106,9 @@ const screens = {
 function navigate(to) {
   modal.close();
   if (!me) return login();
-  const tabs = archiveOnly ? ["archive"] : admin()
-    ? ["stats", "archive", "templates", "users", "offices"]
-    : ["issue", "drafts", "archive"];
+  const tabs = archiveOnly ? (me.role === "registrar" ? ["paused"] : ["archive"]) : me.role === "registrar" ? ["reception"] : admin()
+    ? ["stats", "queue", "archive", "templates", "users", "offices"]
+    : ["issue", "queue", "drafts", "archive"];
   page = tabs.includes(to) ? to : tabs[0];
   current = activeDraft = lastQuery = null;
   draftFailed = false;
@@ -451,7 +455,7 @@ async function preview(r, fresh = false) {
   const section = document.createElement("section");
   section.id = "preview";
   section.innerHTML = `<div class="heading">${btn(fresh ? "nav" : "return", "МоиДокументы", "arrow-left", "plain", "archive")}
- <div class="actions">${btn("verify-record", "Сверить QR", "qr", "", r.id)}${btn("copy-number", "Копировать номер", "copy", "", r.id)}${!archiveOnly && !admin() && r.status === "Выдана" && db.templates.some((t) => t.id === r.template.id && t.num === r.template.num && !!t.anonymous === !!r.template.anonymous) ? btn("repeat", "Создать на основе", "files", "", r.id) : ""}${fresh ? btn("nav", "Новая справка", "plus", "", "issue") : ""}${btn("print", "Печать / PDF", "printer", "primary")}</div></div>${actual !== hash ? '<p class="warn">Контрольная сумма записи изменилась. Проверьте источник данных.</p>' : ""}${paper(r)}`;
+ <div class="actions">${btn("verify-record", "Сверить QR", "qr", "", r.id)}${btn("copy-number", "Копировать номер", "copy", "", r.id)}${!archiveOnly && !admin() && r.status === "Выдана" && db.templates.some((t) => t.id === r.template.id && t.num === r.template.num && !!t.anonymous === !!r.template.anonymous) ? btn("repeat", "Создать на основе", "files", "", r.id) : ""}${fresh ? btn("nav", "Новая справка", "plus", "", "issue") : ""}${r.status === "Аннулирована" ? "" : btn("print", "Печать / PDF", "printer", "primary")}</div></div>${actual !== hash ? '<p class="warn">Контрольная сумма записи изменилась. Проверьте источник данных.</p>' : ""}${paper(r)}`;
   main.append(section);
   section.querySelector(".heading").insertAdjacentHTML("afterend", printControls() + `<div class="record-lifecycle">${lifecycleInfo(r)}</div>`);
   applyPrintMode();
@@ -915,6 +919,7 @@ document.addEventListener("click", async (ev) => {
   const { action: a, id } = b.dataset;
   if ($("#issue")?.dataset.busy || writing || navigationPending) return;
   try {
+    if (a.startsWith("ticket-")) return await ticketAction(a.slice(7),id);
     switch (a) {
       default:
         if (!(await mfaAction(a, id)) && !(await backupAction(a, id))) await workAction(a, id);
