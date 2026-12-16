@@ -46,6 +46,7 @@ async function mock(route) {
   await new Promise((resolve) => setTimeout(resolve, 35));
   if (url.pathname.includes('/token')) { const isAdmin=data.email?.startsWith('admin@')||data.refresh_token==='admin-refresh'; if(url.search.includes('refresh_token'))refreshes++;else passwordLogins++;return send({access_token:isAdmin?'admin-token':'operator-token',refresh_token:isAdmin?'admin-refresh':'operator-refresh',expires_at:Math.floor(Date.now()/1000)+3600}); }
   if (url.pathname.includes('/logout')) return send({});
+  if (url.pathname === '/auth/v1/user') return send({id:owner.id,factors:[]});
   if (op === 'mfc_read') { if(temporaryReadFailure){temporaryReadFailure=false;return send({message:'temporary'},503);}if(deniedRead)return send({message:'MFC_DENIED'},403);return send(data.scope === 'audit' ? [] : {...state, users:owner.role === 'admin' ? users : [owner], me:owner.id, role:owner.role, personal:personal.get(owner.id)}); }
   if (op === 'mfc_personal') { const store = personal.get(owner.id); if(data.v === null) delete store[data.k];else store[data.k]=data.v; return send(true); }
   if (op === 'mfc_reserve_number') {
@@ -279,6 +280,23 @@ let browser;
   await page.locator('#results').waitFor();
   assert.ok(state.templates.some(t=>t.num==='МФЦ-900'));
   // Generate every original form in every print layout. Never rely on screen geometry.
+  const contrast=[];
+  for(const screen of ['archive','stats','users','templates','offices']) {
+    await page.evaluate(screen=>navigate(screen),screen);
+    await page.waitForTimeout(260);
+    const failures=await page.locator('#app button,#app button *').evaluateAll(nodes=>{
+      const rgb=color=>(color.match(/[\d.]+/g)||[]).map(Number);
+      const luminance=color=>rgb(color).slice(0,3).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;}).reduce((n,v,i)=>n+v*[.2126,.7152,.0722][i],0);
+      return nodes.filter(el=>el.closest('button:not(:disabled)')&&el.getClientRects().length&&[...el.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())).map(el=>{
+        let parent=el,bg;while(parent){bg=getComputedStyle(parent).backgroundColor;if((rgb(bg)[3]??1)>0)break;parent=parent.parentElement;}
+        const fg=getComputedStyle(el).color,a=luminance(fg),b=luminance(bg||'rgb(255,255,255)');
+        return {text:el.textContent.trim().slice(0,60),ratio:(Math.max(a,b)+.05)/(Math.min(a,b)+.05),fg,bg};
+      }).filter(x=>x.ratio<4.5);
+    });
+    contrast.push({screen,failures});
+  }
+  fs.writeFileSync(path.join(artifacts,'button-contrast.json'),JSON.stringify(contrast,null,2));
+  assert.deepEqual(contrast.flatMap(s=>s.failures.map(f=>({...f,screen:s.screen}))),[],'button text contrast must be at least 4.5:1');
   const pdfjs=await import(pathToFileURL(require.resolve('pdfjs-dist/legacy/build/pdf.mjs')).href);
   let pdfChecks=0;
   const pdfStats=[];
@@ -326,7 +344,15 @@ let browser;
   await page.emulateMedia({media:'screen',reducedMotion:'reduce'});
   await page.evaluate(()=>navigate('archive'));
   assert.equal(await page.locator('#main').evaluate(el=>getComputedStyle(el).animationName),'none');
+  assert.deepEqual(await page.locator('#app button').evaluateAll(nodes=>nodes.filter(el=>{
+    const s=getComputedStyle(el);return s.backgroundColor==='rgba(0, 0, 0, 0)'||s.backgroundImage!=='none'||s.boxShadow!=='none';
+  }).map(el=>el.dataset.action)),[],'all buttons must have a matte opaque background');
   await page.setViewportSize({width:390,height:844});
+  for (const selector of ['header nav','#sections','#archive .transfer']) {
+    const layout = await page.locator(selector).evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth,overflow:getComputedStyle(el).overflowX}));
+    assert.ok(layout.scroll<=layout.width+1,`hidden navigation buttons: ${selector}`);
+    assert.notEqual(layout.overflow,'auto',`horizontal navigation strip: ${selector}`);
+  }
   await page.screenshot({path:path.join(artifacts,'mobile-portal.png'),fullPage:true});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'mobile horizontal overflow');
   await page.evaluate(()=>navigate('stats'));

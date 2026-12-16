@@ -774,6 +774,15 @@ document.addEventListener("submit", async (ev) => {
       case "passwordChange":
         await setPassword(d);
         break;
+      case "mfa-login":
+        await completeMfaLogin(d);
+        break;
+      case "mfa-enrollment":
+        await confirmEnrollment(d);
+        break;
+      case "mfa-disable":
+        await confirmDisable(d, form.dataset.factor);
+        break;
       case "revoke": {
         const r = db.records.find((r) => r.id === form.dataset.id);
         ensure(r && d.reason.trim().length >= 3, "Укажите причину аннулирования");
@@ -890,7 +899,7 @@ document.addEventListener("click", async (ev) => {
   try {
     switch (a) {
       default:
-        if (!(await backupAction(a, id))) await workAction(a, id);
+        if (!(await mfaAction(a, id)) && !(await backupAction(a, id))) await workAction(a, id);
         break;
       case "eye": {
         const pass = $("#pass"),

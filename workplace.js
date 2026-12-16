@@ -1,6 +1,6 @@
 "use strict";
 
-const release = "2.2.0";
+const release = "2.3.0";
 let lastActive = Date.now();
 let activeDraft = null;
 let draftFailed = false;
@@ -21,7 +21,8 @@ async function authenticate(d) {
   document.body.append(screen);
   const started = performance.now();
   try {
-    session = await authorize(d.login, d.password);
+    session = normalizedSession(await authorize(d.login, d.password));
+    if (await requireMfa({ login: d.login, remember: !!d.remember })) return;
     await syncData();
     const u = me;
     screen.querySelector("p").textContent =
@@ -63,6 +64,7 @@ async function startApp() {
       lastActive = Math.min(saved.lastActive, Date.now());
       const label = document.querySelector("#preloader p");
       if (label) label.textContent = "Восстанавливаем рабочее место…";
+      if (await requireMfa({ screen: saved.screen })) return;
       await syncData();
       navigate(saved.screen);
     }
@@ -82,6 +84,7 @@ function profile() {
   show(
     "Моя учётная запись",
     `<div class="staff">${icon("user-round")}<div>${e(me.name)}<small>${e(me.job)} · ${e(me.login)}</small></div></div>
+    <section class="security-panel"><h3>Защита входа</h3><p>Код из приложения на телефоне — дополнительный шаг после пароля.</p>${btn("mfa-settings", "Аутентификатор", "lock-keyhole")}</section>
     <h3>Смена пароля</h3>
     <form id="passwordChange">
     ${field("Текущий пароль", "currentPassword", "", "password", 'required autocomplete="current-password"')}
@@ -97,7 +100,7 @@ async function setPassword(d) {
   ensure(d.password.length >= 12 && new TextEncoder().encode(d.password).length <= 72, messages.password);
   const proof = await authorize(me.login, d.currentPassword);
   try {
-    await request("/auth/v1/user", { password: d.password }, proof.access_token, "PUT");
+    await request("/auth/v1/user", { password: d.password }, await access(), "PUT");
   } finally {
     await request("/auth/v1/logout?scope=local", {}, proof.access_token).catch(() => {});
   }

@@ -20,6 +20,12 @@ let session = null,
   writing = 0;
 const messages = {
   MFC_DENIED: "Нет доступа. Обратитесь к администратору.",
+  MFC_MFA_REQUIRED: "Подтвердите вход кодом из аутентификатора.",
+  mfa_verification_failed: "Код не подошёл. Введите текущий код из приложения.",
+  mfa_challenge_expired: "Время подтверждения истекло. Введите новый код.",
+  mfa_factor_not_found: "Аутентификатор не найден. Обновите настройки защиты.",
+  mfa_totp_enroll_not_enabled: "Подключение аутентификатора пока недоступно. Обратитесь к владельцу системы.",
+  insufficient_aal: "Для этого действия подтвердите вход кодом аутентификатора.",
   MFC_INPUT: "Проверьте поля и формат данных.",
   MFC_CONFLICT: "Запись уже изменена. Откройте её заново.",
   MFC_TEMPLATE: "Шаблон изменён. Откройте черновик заново и проверьте поля.",
@@ -49,7 +55,7 @@ async function request(path, data, token, method = "POST") {
   }
   const value = await response.json().catch(() => null);
   if (response.ok) return value;
-  const code = value?.message || value?.error_code || value?.error;
+  const code = value?.error_code || value?.message || value?.error;
   const err = Error(
     messages[code] ||
       (response.status === 429
@@ -61,6 +67,7 @@ async function request(path, data, token, method = "POST") {
             : "Запрос не выполнен. Проверьте данные и повторите попытку."),
   );
   err.invalid = code === "MFC_DENIED" || response.status === 401 || (path.includes("grant_type=refresh_token") && response.status === 400);
+  err.mfaRequired = code === "MFC_MFA_REQUIRED";
   throw err;
 }
 const authorize = (login, password) =>
@@ -75,7 +82,7 @@ async function access() {
     })
       .then((next) => {
         ensure(session === prior);
-        session = next;
+        session = normalizedSession(next);
         persistSession();
         return next.access_token;
       })
@@ -88,6 +95,7 @@ async function access() {
 }
 function endSession() {
   const departing = session;
+  forgetMfa();
   session = null;
   try { sessionStorage.removeItem(sessionKey); } catch { /* Хранилище может быть отключено. */ }
   me = null;
@@ -109,6 +117,7 @@ async function rpc(name, params = {}) {
     ensure(session?.access_token === token, "Войдите заново.");
     return result;
   } catch (error) {
+    if (error.mfaRequired && me && session?.access_token === token) await requireMfa({ screen: page }, true);
     if (error.invalid && me && session?.access_token === token) expire();
     throw error;
   }

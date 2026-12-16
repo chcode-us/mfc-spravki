@@ -1,10 +1,10 @@
 {
   "name": "mfc-spravki",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "private": true,
   "description": "Static MFC SPA; no build step or runtime dependencies",
   "scripts": {
-    "test": "node tests/check_experience.cjs"
+    "test": "node tests/check_experience.cjs && node tests/check_mfa.cjs"
   },
   "devDependencies": {
     "playwright": "1.66.0",
