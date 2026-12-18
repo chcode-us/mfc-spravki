@@ -108,6 +108,8 @@ let browser;
     assert.deepEqual(errors,[]); console.log('Reception browser flows and ticket PDF passed'); return;
   }
   await signIn(page,'operator');
+  await require('./check_archive_tools.cjs')(page,assert,state);
+  await page.evaluate(()=>navigate('issue'));
   await page.reload();await page.locator('header').waitFor();await page.locator('#preloader').waitFor({state:'detached'});
   assert.equal(passwordLogins,1,'reload must not require another password login');
   assert.equal(await page.evaluate(()=>me.role),'operator');

@@ -228,7 +228,10 @@ async function reloadData() {
   await syncData();
   if (!me) return;
   const archiveOpen = $("#archive") && !$("#preview");
-  if (archiveOpen) renderArchive();
+  if (archiveOpen) {
+    refreshArchiveOptions();
+    renderArchive();
+  }
   else if (!modal.open && !$("#issue") && !$("#template") && !$("#offices") && !$("#preview")) navigate(page);
 }
 let polling = false;

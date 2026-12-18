@@ -155,10 +155,14 @@ function help() {
 }
 const search = (placeholder) =>
   `<span class="with-icon search">${icon("search")}<input type="search" id="search" aria-label="${placeholder}" placeholder="${placeholder}"></span>`;
-const matches = (q, ...terms) =>
-  norm(q.replaceAll("№", ""))
-    .split(/\s+/)
-    .every((word) => norm(terms.join(" ")).includes(word));
+function searchMatcher(query) {
+  const words = norm(query.replaceAll("№", "")).split(/\s+/).filter(Boolean);
+  return (...terms) => {
+    if (!words.length) return true;
+    const text = norm(terms.join(" "));
+    return words.every(word => text.includes(word));
+  };
+}
 const more = (n) =>
   n > count ? `<div class="more">${btn("more", "Показать ещё · " + (n - count), "chevron-down")}</div>` : "";
 function catalogPage() {
@@ -179,14 +183,21 @@ function renderCatalog() {
     el.classList.toggle("active", active);
     el.setAttribute("aria-pressed", String(active));
   });
-  const query = $("#search").value;
+  const match = searchMatcher($("#search").value);
+  const searchFields = $("#field-search").checked;
+  const input = $("#search");
+  input.placeholder = searchFields ? "Найти форму по названию поля" : "Найти по названию, номеру или коду формы";
+  input.setAttribute("aria-label", input.placeholder);
   const list = db.templates.filter((t) => {
     const dental = dentalTemplate(t);
     if (group === "Избранное" && !fav.includes(t.id)) return false;
     if (group === "Стоматология" && !dental) return false;
     if (groups.includes(group) && group !== t.group) return false;
-    return matches(query, t.title, t.code, t.num, t.group, dental ? "Стоматология" : "");
+    if (searchFields) return match(...t.fields.map(f => f.name));
+    return match(t.title, t.code, t.num, t.group, dental ? "Стоматология" : "");
   });
+  const order = $("#catalog-order").value;
+  if (order) list.sort((a,b) => a[order].localeCompare(b[order], "ru", {numeric:true}));
   $("#results").innerHTML =
     `<div class="total">Найдено справок · ${list.length}</div><div class="cards ${compact() ? "compact" : ""}">` +
     list
@@ -320,7 +331,8 @@ function updateOptions() {
 }
 function fill(id) {
   ensure(me && !admin());
-  lastQuery = { q: $("#search")?.value || "", group, count, y: window.scrollY };
+  lastQuery = { q: $("#search")?.value || "", group, count, y: window.scrollY,
+    order: $("#catalog-order")?.value || "", fields: !!$("#field-search")?.checked };
   activeDraft = { id: uid() };
   draftFailed = false;
   current = db.templates.find((t) => t.id === id);
@@ -499,40 +511,35 @@ function registry(rows, manage) {
 }
 function filtered() {
   const pins = new Set(pinned());
-  const val = (id) => $("#" + id).value;
-  return db.records
-    .filter(
-      (r) =>
-        belongs(r, scope, pins) &&
-        (!val("signFilter") || val("signFilter") === (online(r) ? "online" : "paper")) &&
-        (!val("type") || r.template.num === val("type")) &&
-        (!val("staff") || r.name === val("staff")) &&
-        (!val("date") || r.date >= val("date")) &&
-        (!val("until") || r.date <= val("until")) &&
-        (!onlyMine || belongsToMe(r)) &&
-        (!val("status") || recordStatus(r) === val("status") || (val("status") === "Выдана" && r.status === "Выдана")) &&
-        matches(
-          val("search"),
-          r.id,
-          shortNumber(r),
-          r.applicant,
-          r.template.title,
-          r.template.num,
-          r.template.code,
-          r.template.group,
-          r.name,
-          r.desk,
-          r.revocationReason || "",
-        ),
-    )
-    .sort(
-      {
-        new: (a, b) => b.created.localeCompare(a.created),
-        old: (a, b) => a.created.localeCompare(b.created),
-        name: (a, b) => a.applicant.localeCompare(b.applicant, "ru"),
-        issued: (a, b) => b.date.localeCompare(a.date),
-      }[val("sort")],
-    );
+  const value = id => document.getElementById(id).value;
+  const [signature, type, staff, start, end, status, desk, prints, field, query, sort] =
+    ["signFilter","type","staff","date","until","status","desk-filter","print-filter","search-field","search","sort"].map(value);
+  const match = searchMatcher(query);
+  const searching = Boolean(query.trim());
+  const rows = db.records.filter(r => {
+    if (!belongs(r, scope, pins) || (onlyMine && !belongsToMe(r))) return false;
+    if ((type && r.template.num !== type) || (staff && r.name !== staff) ||
+        (desk && String(r.desk || "") !== desk) || (start && r.date < start) || (end && r.date > end)) return false;
+    if (signature && signature !== (online(r) ? "online" : "paper")) return false;
+    if (status && recordStatus(r) !== status && !(status === "Выдана" && r.status === status)) return false;
+    if (prints === "repeat" && !(r.printCount > 1)) return false;
+    if (prints === "never" && (r.printedAt || r.printCount > 0)) return false;
+    if (!searching) return true;
+    if (field === "number") return match(r.id, shortNumber(r));
+    if (field === "applicant") return match(r.applicant);
+    if (field === "form") return match(r.template.title, r.template.num, r.template.code);
+    return match(r.id, shortNumber(r), r.applicant, r.template.title, r.template.num,
+      r.template.code, r.template.group, r.name, r.desk, r.revocationReason);
+  });
+  const sorters = {
+    new: (a,b) => b.created.localeCompare(a.created),
+    old: (a,b) => a.created.localeCompare(b.created),
+    name: (a,b) => a.applicant.localeCompare(b.applicant, "ru"),
+    issued: (a,b) => b.date.localeCompare(a.date),
+    prints: (a,b) => (b.printCount || 0) - (a.printCount || 0),
+    lastPrint: (a,b) => (b.printedAt || "").localeCompare(a.printedAt || ""),
+  };
+  return rows.sort(sorters[sort]);
 }
 function renderArchive() {
   portalTools();
@@ -545,7 +552,7 @@ function renderArchive() {
   }
   const rows = filtered();
   $("#results").innerHTML = rows.length
-    ? `<div class="result-info">Найдено · ${rows.length}</div>` +
+    ? `<div class="result-info"><span>Найдено · ${rows.length}</span><div class="actions">${btn("selection-summary","Сводка","chart-column","plain")}${btn("copy-numbers","Копировать номера","copy","plain")}</div></div>` +
       (portalTable() ? registry(rows.slice(0, count), true) : portalCards(rows.slice(0, count))) +
       more(rows.length)
     : portalEmpty();
@@ -863,7 +870,7 @@ function renderResults() {
 document.addEventListener("input", (ev) => {
   const el = ev.target;
   if (el.id === "person-search") renderPeople();
-  if (el.id === "search" || el.id === "sort" || el.closest(".filter-grid")) {
+  if (el.id === "search" || el.id === "sort" || el.id === "catalog-order" || el.id === "field-search" || el.closest(".filter-grid")) {
     count = 12;
     renderResults();
   }

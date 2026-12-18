@@ -64,24 +64,69 @@ function belongs(r, id, pins) {
 }
 function portalSidebar() {
   const pins = new Set(pinned());
+  const totals = new Map(sections.map(([id]) => [id, 0]));
+  const add = id => totals.set(id, (totals.get(id) || 0) + 1);
+  for (const r of db.records) {
+    add("all");
+    add(r.template.group);
+    if (belongsToMe(r)) add("mine");
+    if (pins.has(r.id)) add("pin");
+    if (online(r)) add("online");
+    if (r.status === "Аннулирована") add("void");
+  }
   return sections
     .map(
       ([id, label, ico], i) => `
     ${i === 5 ? "<h3>Разделы</h3>" : ""}
     <button class="section-item" data-action="section" data-id="${e(id)}" aria-pressed="${scope === id}">
-     ${icon(ico, 21)} <span>${label}</span><b>${db.records.filter((r) => belongs(r, id, pins)).length}</b>
+     ${icon(ico, 21)} <span>${label}</span><b>${totals.get(id)}</b>
     </button>`,
     )
     .join("");
 }
-function portalView() {
-  const rows = db.records;
+function archiveChoices(rows) {
   const docs = new Map(rows.map((r) => [r.template.num, r.template.num + " · " + r.template.title]));
   const names = Array.from(new Set(rows.map((r) => r.name))).sort();
+  const desks = [...new Set(rows.map(r => String(r.desk || "")).filter(Boolean))].sort((a,b) => a.localeCompare(b,"ru",{numeric:true}));
+  return {docs: Array.from(docs).sort(), names, desks};
+}
+function portalSummary(rows) {
+  const today = day();
+  let issuedToday = 0, printed = 0, revoked = 0;
+  for (const row of rows) {
+    if (row.status === "Выдана") {
+      if (row.date === today) issuedToday++;
+      if (row.printedAt) printed++;
+    } else if (row.status === "Аннулирована") revoked++;
+  }
+  return [
+    ["Всего документов", rows.length, "files"],
+    ["Оформлено сегодня", issuedToday, "calendar-check-2"],
+    ["Распечатано", printed, "printer"],
+    ["Аннулировано", revoked, "ban"],
+  ].map(([label,n,ico]) => `<div>${icon(ico,18)}<strong>${n}</strong><span>${label}</span></div>`).join("");
+}
+function refreshArchiveOptions() {
+  const {docs, names, desks} = archiveChoices(db.records);
+  for (const [id, choices] of [["type",docs],["staff",names],["desk-filter",desks]]) {
+    const select = document.getElementById(id);
+    const value = select.value;
+    // Keep an active filter even when its last matching document has been removed.
+    const items = [["","Все"], ...choices];
+    if (value && !items.some(item => (Array.isArray(item) ? item[0] : item) === value))
+      items.push([value,select.selectedOptions[0].textContent]);
+    select.innerHTML = options(items, value);
+  }
+  $("#sections").innerHTML = portalSidebar();
+  $(".portal-summary").innerHTML = portalSummary(db.records);
+}
+function portalView() {
+  const rows = db.records;
+  const {docs, names, desks} = archiveChoices(rows);
   return `<section id="archive">
   <div class="portal-hero">
    <div class="portal-intro"><h1>МоиДокументы</h1><p>Архив оформленных документов центра</p>${search("Найти по номеру, заявителю или справке")}</div>
-   <div class="portal-summary">${[["Всего документов",rows.length,"files"],["Оформлено сегодня",rows.filter((r) => r.date === day() && r.status === "Выдана").length,"calendar-check-2"],["Распечатано",rows.filter((r) => r.status === "Выдана" && r.printedAt).length,"printer"],["Аннулировано",rows.filter((r) => r.status === "Аннулирована").length,"ban"]].map(([label,n,ico])=>`<div>${icon(ico,18)}<strong>${n}</strong><span>${label}</span></div>`).join("")}</div>
+   <div class="portal-summary">${portalSummary(rows)}</div>
   </div>
   <div class="portal-layout">
    <aside>
@@ -103,13 +148,18 @@ function portalView() {
         ["old", "Сначала старые"],
         ["name", "По заявителю А–Я"],
         ["issued", "По дате выдачи"],
+        ["lastPrint", "По последней печати"],
+        ["prints", "По числу печатей"],
       ])}</select>
       <div class="density">${ib("portal-cards", "Карточки", "layout-grid")}${ib("portal-table", "Реестр", "table")}</div>
      </div>
     </div>
     <div class="panel filters" id="advanced" hidden>
      <div class="filter-grid">
-      ${pick("type", "Тип справки", Array.from(docs).sort())}${pick("staff", "Сотрудник", names)}
+      ${pick("type", "Тип справки", docs)}${pick("staff", "Сотрудник", names)}
+      ${pick("desk-filter", "Окно выдачи", desks)}
+      ${pick("print-filter", "История печати", [["never","Без подтверждённой печати"],["repeat","Печатались повторно"]])}
+      ${pick("search-field", "Искать в поле", [["number","Номер документа"],["applicant","Заявитель"],["form","Название или код формы"]])}
       ${pick("status", "Статус", ["Оформлена", "Распечатана", "Аннулирована", ["Выдана", "Все действующие"]])}
       <label>Выдана с<input type="date" id="date"></label><label>По дату<input type="date" id="until"></label>
       ${pick("signFilter", "Способ подписания", [
@@ -120,6 +170,7 @@ function portalView() {
      <div class="archive-tools"><div class="actions">
       ${btn("mine", "Только мои", "user-round", "plain")}
       ${btn("period", "Сегодня", "", "plain", "1")}${btn("period", "7 дней", "", "plain", "7")}${btn("period", "30 дней", "", "plain", "30")}
+      ${btn("month-range","Этот месяц","","plain","current")}${btn("month-range","Прошлый месяц","","plain","previous")}
      </div>${btn("reset", "Сбросить", "x", "plain")}</div>
     </div>
     <div id="criteria"></div>
@@ -130,27 +181,17 @@ function portalView() {
 }
 function portalTools() {
   const criteria = [];
-  const from = $("#date").value,
-    to = $("#until").value;
-  if (from || to)
-    criteria.push(
-      from === to
-        ? dateRU(from)
-        : [from && "С " + dateRU(from), to && "по " + dateRU(to)].filter(Boolean).join(" "),
-    );
-  for (const id of ["type", "staff", "status", "signFilter"]) {
-    const el = $("#" + id);
-    if (el.value) criteria.push(el.selectedOptions[0].textContent);
+  for (const el of $$("#advanced select, #advanced input, #archive #search")) {
+    if (!el.value.trim()) continue;
+    const value = el.tagName === "SELECT" ? el.selectedOptions[0].textContent :
+      el.type === "date" ? (el.id === "date" ? "С " : "По ") + dateRU(el.value) : "Поиск · " + el.value;
+    criteria.push(btn("clear-filter", value, "x", "plain", el.id));
   }
-  if (onlyMine && scope !== "mine") criteria.push("Только мои");
-  if ($("#search").value.trim()) criteria.push("Поиск · " + $("#search").value.trim());
-  $("#criteria").innerHTML = criteria.length
-    ? criteria.map((str) => "<span>" + e(str) + "</span>").join("") + btn("reset", "Сбросить", "x", "plain")
-    : "";
-  const menu = $("#sections");
-  const x = menu.scrollLeft;
-  menu.innerHTML = portalSidebar();
-  menu.scrollLeft = x;
+  if (onlyMine && scope !== "mine") criteria.push(btn("clear-filter","Только мои","x","plain","only-mine"));
+  $("#criteria").innerHTML = criteria.length ? criteria.join("") + btn("reset","Сбросить всё","", "plain") : "";
+  for (const button of $$("#sections button")) {
+    button.setAttribute("aria-pressed", String(button.dataset.id === scope));
+  }
   $("#scope-name").textContent = sections.find(([id]) => id === scope)[1];
   $("#archive [data-action=filters]").setAttribute("aria-expanded", String(!$("#advanced").hidden));
   $("#archive [data-action=filters]").classList.toggle("has-filter", !!criteria.length);
@@ -161,6 +202,7 @@ function togglePin(id) {
   const pins = pinned();
   const added = !pins.includes(id);
   remember("pins", added ? [id, ...pins] : pins.filter((k) => k !== id));
+  $("#sections").innerHTML = portalSidebar();
   renderArchive();
   notify(added ? "Документ закреплён" : "Документ откреплён");
 }
@@ -238,8 +280,56 @@ function portalEmpty() {
      )
      .join("")}</div>`;
 }
-function portalAction(action, id) {
+function selectionSummary(rows) {
+  const values = new Map();
+  let prints = 0;
+  for (const row of rows) {
+    const status = recordStatus(row);
+    values.set(status, (values.get(status) || 0) + 1);
+    prints += Number(row.printCount || 0);
+  }
+  const metrics = [["Документов",rows.length], ...values, ["Подтверждённых печатей",prints]];
+  show("Сводка по найденным документам", '<dl class="selection-summary">' +
+    metrics.map(([label,n]) => "<div><dt>" + e(label) + "</dt><dd>" + n + "</dd></div>").join("") + "</dl>");
+}
+
+async function portalAction(action, id) {
   switch (action) {
+    case "selection-summary":
+      selectionSummary(filtered());
+      break;
+    case "copy-numbers": {
+      const numbers = filtered().map(row => row.id).join("\n");
+      if (!numbers) return;
+      try {
+        await navigator.clipboard.writeText(numbers);
+        notify("Номера найденных документов скопированы");
+      } catch {
+        show("Номера найденных документов", '<textarea readonly aria-label="Номера документов">' + e(numbers) + "</textarea>");
+        $("#modal textarea").select();
+      }
+      break;
+    }
+    case "month-range": {
+      const now = new Date();
+      const month = now.getMonth() - (id === "previous" ? 1 : 0);
+      $("#date").value = day(new Date(now.getFullYear(), month, 1));
+      $("#until").value = day(id === "previous" ? new Date(now.getFullYear(), month + 1, 0) : now);
+      count = 12;
+      renderArchive();
+      break;
+    }
+    case "clear-filter":
+      if (id === "only-mine") onlyMine = false;
+      else {
+        const input = document.getElementById(id);
+        if (!input || !input.closest("#archive")) return;
+        input.value = "";
+      }
+      count = 12;
+      renderArchive();
+      ($("#criteria button") || $("#archive [data-action=filters]")).focus();
+      break;
     case "filters":
       $("#advanced").hidden = !$("#advanced").hidden;
       portalTools();

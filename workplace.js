@@ -1,6 +1,6 @@
 "use strict";
 
-const release = "3.0.0";
+const release = "3.1.0";
 let lastActive = Date.now();
 let activeDraft = null;
 let draftFailed = false;
@@ -141,8 +141,8 @@ function catalogTop() {
     : overview();
   return (
     title +
-    `<div class="catalog-title"><h2>Каталог справок</h2><div class="density">
-   ${ib("tiles", "Карточки", "layout-grid")}${ib("list", "Список", "list")}</div></div>
+    `<div class="catalog-title"><h2>Каталог справок</h2><div class="catalog-options"><label class="inline"><input id="field-search" type="checkbox">Поиск по полям бланка</label><label>Порядок форм<select id="catalog-order">${options([["","Исходный"],["title","По названию"],["num","По номеру"]])}</select></label><div class="density">
+   ${ib("tiles", "Карточки", "layout-grid")}${ib("list", "Список", "list")}</div></div></div>
    <div class="toolbar">${search("Найти по названию, номеру или коду формы")}
     <div class="switches">${["", ...groups, "Стоматология", ...(admin() ? [] : ["Избранное"])].map((g) => btn("group", g || "Все", g === "Избранное" ? "star" : "", "", g)).join("")}</div>
    </div><div id="results"></div>`
@@ -173,6 +173,7 @@ function formCard(t, favorite) {
      <strong>${e(t.title)}</strong><small>${e(t.group)} · ${e(t.code)}</small><span class="trailing">${icon(admin() ? "pencil" : "arrow-right", 18)}</span>
     </button>
     ${admin() ? "" : `<button type="button" class="ib favorite" aria-pressed="${favorite}" data-action="favorite" data-id="${e(t.id)}" title="${favorite ? "Убрать из избранного" : "В избранное"}" aria-label="Избранное · ${e(t.num)}">${icon("star", 18)}</button>`}
+    <details class="form-fields"><summary>Поля бланка</summary><ul>${t.fields.map(f => "<li>" + e(f.name) + (f.required ? " · обязательно" : "") + "</li>").join("")}</ul></details>
     </div>`;
 }
 function toggleFavorite(id) {
@@ -194,6 +195,8 @@ function catalogBack() {
   navigate("issue");
   if (state) {
     $("#search").value = state.q;
+    $("#catalog-order").value = state.order;
+    $("#field-search").checked = state.fields;
     group = state.group;
     count = state.count;
     renderCatalog();
@@ -414,7 +417,8 @@ function archivedPeople(records = db.records) {
 }
 function renderPeople() {
   const q = $("#person-search").value;
-  const people = archivedPeople().filter((p) => matches(q, p.latest.applicant, ...p.records.map((r) => r.id)));
+  const match = searchMatcher(q);
+  const people = archivedPeople().filter((p) => match(p.latest.applicant, ...p.records.map((r) => r.id)));
   $("#people").innerHTML =
     `<p class="people-total">Найдено заявителей · ${people.length}</p>` + people.slice(0, 30)
       .map(
@@ -490,7 +494,7 @@ function exportCSV() {
 async function workAction(action, id) {
   switch (action) {
     default:
-      portalAction(action, id);
+      await portalAction(action, id);
       break;
     case "photo":
       $("#photo").click();
