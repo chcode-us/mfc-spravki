@@ -10,13 +10,16 @@ const e = (v) =>
   );
 const icon = (name, size = 20) =>
   name
-    ? `<svg width="${size}" height="${size}" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">${icons[name]}</svg>`
+    ? `<svg width="${size}" height="${size}" class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`
     : "";
 const btn = (action, title, ico = "", style = "", id = "") =>
   `<button type="button" class="${style}" data-action="${action}" data-id="${e(id)}">${icon(ico)}${e(title)}</button>`;
 const ib = (action, title, ico, id) =>
   `<button type="button" class="ib" data-action="${action}" data-id="${e(id)}" aria-label="${e(title)}" title="${e(title)}">${icon(ico)}</button>`;
 const logo = '<div class="logo"><img width="42" src="./assets/mark.svg" alt="">МФЦ</div>';
+const brand = (archive = false) => archive
+  ? '<img class="brand archive-brand" src="./assets/archive-brand.png" width="216" height="72" alt="МоиДокументы">'
+  : '<img class="brand" src="./assets/mfc-brand.png" width="144" height="48" alt="МФЦ">';
 const options = (pairs, v) =>
   pairs
     .map((p) => {
@@ -45,7 +48,7 @@ function notify(msg, error = false) {
   const el = $("#notice");
   el.className = error ? "error" : "ok";
   el.setAttribute("role", error ? "alert" : "status");
-  el.textContent = msg;
+  el.innerHTML = icon(error ? "circle-alert" : "circle-check", 20) + e(msg);
   clearTimeout(timer);
   timer = setTimeout(() => (el.className = ""), 4200);
 }
@@ -77,8 +80,8 @@ function login() {
   $("#notice").textContent = "";
   document.title = "Вход в систему · МФЦ";
   app.innerHTML = `<main class="login">
- <section class="cover">${logo}<div class="intro"><h1>Документы<br> и услуги</h1><p>Рабочее место сотрудника МФЦ</p></div></section>
- <section class="access"><div class="help">${btn("help", "Помощь", "circle-help", "plain")}</div>
+ <div class="login-bar"><div class="wrap">${brand()}${btn("help", "Помощь", "circle-help", "plain")}</div></div><section class="cover"><div class="intro"><h1>Документы<br> и услуги</h1><p>Рабочее место сотрудника МФЦ</p></div></section>
+ <section class="access">
  <div class="signin"><h2>Вход для сотрудников</h2><div class="login-choice" role="group" aria-label="Способ входа">
  <button type="button" data-action="choose-login" data-id="password" aria-controls="login">${icon("key-round",22)}<span>По паролю<small>Логин сотрудника</small></span></button>
  <button type="button" data-action="choose-login" data-id="code" aria-controls="device-panel">${icon("lock-keyhole",22)}<span>По коду<small>Аутентификатор</small></span></button></div>
@@ -124,7 +127,7 @@ function navigate(to) {
   group = "";
   count = 12;
   document.title = screens[page][0] + " · МФЦ";
-  app.innerHTML = `<header><div class="wrap">${logo}<nav>${tabs.map((k) => btn("nav", screens[k][0], screens[k][1], page === k ? "active" : "", k)).join("")}</nav>
+  app.innerHTML = `<header><div class="wrap">${brand(page === "archive")}<nav>${tabs.map((k) => btn("nav", screens[k][0], screens[k][1], page === k ? "active" : "", k)).join("")}</nav>
  <div class="identity"><button class="profile" data-action="profile" title="Моя учётная запись и смена пароля"><span class="avatar">${e(
    me.name
      .split(" ")
@@ -481,7 +484,7 @@ function archive() {
   renderArchive();
 }
 const badge = (s) =>
-  `<span class="badge ${["Аннулирована", "Заблокирован"].includes(s) ? "off" : s === "Распечатана" ? "printed" : ""}">${e(s)}</span>`;
+  `<span class="badge ${["Аннулирована", "Заблокирован"].includes(s) ? "off" : s === "Распечатана" ? "printed" : ""}">${icon(["Аннулирована","Заблокирован"].includes(s) ? "ban" : s === "Распечатана" ? "printer" : "circle-check",18)}${e(s)}</span>`;
 function registry(rows, manage) {
   const pins = new Set(pinned());
   return `<div class="table-wrap scroll"><table><thead><tr><th>Номер и дата выдачи</th><th>Справка</th><th>Заявитель</th><th>Сотрудник</th><th>Статус</th><th>Действия</th></tr></thead><tbody>${rows

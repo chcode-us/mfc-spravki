@@ -121,3 +121,4 @@
     .login .cover::before { width: 44%; }
   }
 }
+@media print{.security-panel,.mfa-qr,.mfa-secret{display:none!important}}

@@ -968,3 +968,11 @@ button.primary svg {
     width: 18px;
   }
 }
+/* Печать — часть бланка, не декоративный элемент интерфейса. */
+.document-seal{width:28mm;height:23mm;display:flex;align-items:center;justify-content:center;justify-self:center;flex:none}
+.document-seal img{display:block;width:28mm;height:28mm;max-width:none;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+.seal-with-time{text-align:center}.seal-with-time small{font-size:6.5pt;white-space:nowrap;display:block;margin-top:2pt}
+.compact-paper .document-seal{width:19mm;height:12mm}
+.compact-paper .document-seal img{width:19mm;height:19mm}
+.compact-paper .seal-with-time small{font-size:5.5pt;margin-top:3pt}
+@media print{.document-seal img{print-color-adjust:exact!important;-webkit-print-color-adjust:exact!important}}
