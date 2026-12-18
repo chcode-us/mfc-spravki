@@ -125,7 +125,7 @@ function portalView() {
   const {docs, names, desks} = archiveChoices(rows);
   return `<section id="archive">
   <div class="portal-hero">
-   <div class="portal-intro"><h1>МоиДокументы</h1><p>Архив оформленных документов центра</p>${search("Найти по номеру, заявителю или справке")}</div>
+   <div class="portal-intro"><span class="archive-label">МФЦ СПРАВКИ</span><h1>МоиДокументы</h1><p>Архив оформленных документов центра</p>${search("Найти по номеру, заявителю или справке")}</div>
    <div class="portal-summary">${portalSummary(rows)}</div>
   </div>
   <div class="portal-layout">

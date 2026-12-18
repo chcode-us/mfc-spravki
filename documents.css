@@ -1,0 +1,86 @@
+/* Единая тема архива на двух сайтах */
+#app header nav button[data-id=archive],#desk nav #portal{
+  background:#e1f6f7;color:#074b69;border:1px solid #9edcd9;border-radius:12px;
+  font-weight:700;display:inline-flex;align-items:center;gap:8px
+}
+#desk nav #portal::before{content:"";width:18px;height:13px;border-radius:2px 3px 4px 4px;background:currentColor;box-shadow:-3px -4px 0 -1px #11bda9;transform:rotate(-5deg)}
+#app header nav button[data-id=archive]:is(:hover,.active),#desk nav #portal:is(:hover,.active){
+  background:#073e71;color:#fff;border-color:#073e71;border-bottom-color:#14c8b3;box-shadow:none
+}
+#app header nav button[data-id=archive].active::after{display:none}
+body:has(#archive),body:has(#desk.archive-mode){background:#eff6fa}
+#app #archive .portal-hero,#desk .portal-hero{
+  position:relative;isolation:isolate;overflow:hidden;
+  display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);align-items:center;
+  gap:clamp(20px,4vw,56px);padding:clamp(24px,3vw,40px);margin:0 0 24px;
+  border:0;border-radius:24px;color:white;
+  background:radial-gradient(ellipse at 98% 120%,#008c92,transparent 58%),linear-gradient(112deg,#062a54,#075792);
+  box-shadow:0 10px 24px #0e45641c
+}
+#app #archive .portal-hero::after,#desk .portal-hero::after{
+  content:"";position:absolute;display:block;inset:auto auto -160px 35%;height:380px;width:280px;
+  border-radius:38px;transform:rotate(22deg);background:transparent;border:2px solid #a9fbf82b;
+  box-shadow:20px -20px 0 #9cfff011,40px -40px 0 #c6fff811;z-index:-1;pointer-events:none
+}
+#app #archive .portal-intro h1,#desk .portal-intro h1{
+  color:white;font-size:clamp(26px,3.2vw,46px);letter-spacing:-.045em;line-height:1.15;font-weight:750;margin:10px 0
+}
+.portal-intro .archive-label{display:flex;align-items:center;color:#8ef3df;font:700 11px/1.5 "Segoe UI",sans-serif;letter-spacing:.14em;gap:10px}
+.portal-intro .archive-label::before{content:"";width:21px;height:4px;background:currentColor;border-radius:3px}
+#app #archive .portal-intro p,#desk .portal-intro p{color:#d2e7fa;font-size:15px;margin:6px 0 16px}
+#app #archive .portal-hero .search input{background:#fff;color:#123150;border:1px solid white}
+#app #archive .portal-hero .search input::placeholder{color:#53677c}
+#app #archive .portal-hero .search svg{color:#12577d}
+#app #archive .portal-summary,#desk .portal-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#app #archive .portal-summary>div,#desk .portal-summary>div{
+  display:grid;grid-template-columns:1fr auto;align-items:center;background:#05294566;border:1px solid #b2ebff4a;
+  border-radius:14px;padding:12px 16px;gap:4px;min-width:0
+}
+#app #archive .portal-summary strong,#desk .portal-summary strong{grid-area:1/1;color:#fff;font-size:26px;line-height:1.15;font-variant-numeric:tabular-nums}
+#app #archive .portal-summary svg{grid-area:1/2;color:#85e9d9}
+#app #archive .portal-summary span,#desk .portal-summary span{grid-column:1/-1;color:#deefff;font-size:13px;overflow-wrap:anywhere}
+#app #archive .section-item[aria-pressed=true],#desk #groups .primary{background:#dbf5f1;color:#004e55;border-inline-start:4px solid #00988e;box-shadow:none}
+#app #archive .record,#desk #cards article{border:1px solid #d5e4ef;border-radius:16px;box-shadow:0 3px 10px #0d386607}
+#app #archive .record:hover,#desk #cards article:hover{border-color:#67b8c5;box-shadow:0 6px 18px #11476314}
+#app #archive .rec-top .doc{background:#dcf6f4;color:#006e7c}
+#desk.archive-mode #cards article>button{color:#005877;background:#f1fafa;border-color:#acdcd8}
+#desk.archive-mode #cards article>button:hover{background:#dff4ef}
+#desk.archive-mode #deskTitle{display:none}
+#desk.archive-mode #folders{border-top:0;padding-top:0}
+#desk.archive-mode .bar input,#desk.archive-mode select{border-radius:12px}
+@media(max-width:800px){
+ #app #archive .portal-hero,#desk .portal-hero{grid-template-columns:1fr;padding:20px;gap:14px}
+ #app #archive .portal-summary>div,#desk .portal-summary>div{padding:10px}
+ #app #archive .portal-summary strong,#desk .portal-summary strong{font-size:21px}
+ #desk nav #portal{justify-content:center}
+}
+@media(max-width:420px){#app #archive .portal-intro h1,#desk .portal-intro h1{font-size:24px}#choices button{padding:10px 4px}}
+
+#app #archive .portal-hero,#desk .portal-hero{
+  --inset:clamp(20px,3vw,38px);
+  display:block;padding:0;background:#062f59
+}
+#app #archive .portal-hero::after,#desk .portal-hero::after{
+  inset:0 0 0 auto;transform:none;width:59%;height:100%;border:0;box-shadow:none;border-radius:0;
+  background:linear-gradient(90deg,#062f59,transparent 58%),url('./assets/archive.webp') 54% 52% / cover
+}
+#app #archive .portal-intro,#desk .portal-intro{padding:var(--inset);width:57%;min-height:196px;background:linear-gradient(90deg,#062f59 65%,transparent)}
+#app #archive .portal-summary,#desk .portal-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;background:#063354ed;border-top:1px solid #ffffff36}
+#app #archive .portal-summary>div,#desk .portal-summary>div{border:0;border-left:1px solid #ffffff2b;border-radius:0;padding:14px var(--inset);background:transparent}
+#app #archive .portal-summary strong,#desk .portal-summary strong{color:#8cf3df}
+@media(max-width:720px){
+ #app #archive .portal-intro,#desk .portal-intro{width:100%;min-height:150px;background:linear-gradient(90deg,#062f59 10%,#062f59dc 49%,#062f5955)}
+ #app #archive .portal-hero::after,#desk .portal-hero::after{width:85%;height:calc(100% - 135px)}
+ #app #archive .portal-summary,#desk .portal-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #app #archive .portal-summary>div,#desk .portal-summary>div{padding:9px 16px}
+}
+
+#app .login .cover::before{background:linear-gradient(0deg,#27101cec,transparent 70%),url('./assets/hall.webp') 68% center/cover}
+#app .login:has(#device-panel:not([hidden])) .cover::before{background:linear-gradient(0deg,#062e51f2,transparent 76%),url('./assets/mobile.webp') 51% center/cover}
+#app .overview{background:linear-gradient(90deg,#fff 25%,#fffffff2 47%,#ffffff00 80%),url('./assets/counter.webp') right 56%/auto 140% no-repeat,#fff}
+#app .queue-desk img{object-position:72% center}
+@media(max-width:840px){
+ #app .login .cover::before{background:linear-gradient(90deg,#321a21ed,transparent 95%),url('./assets/hall.webp') center 53%/cover}
+ #app .login:has(#device-panel:not([hidden])) .cover::before{background:linear-gradient(90deg,#062e51ed,transparent 95%),url('./assets/mobile.webp') center 43%/cover}
+ #app .overview{background:linear-gradient(90deg,#fff,#ffffffe6 60%,#ffffff88),url('./assets/counter.webp') right center/cover}
+}

@@ -14,7 +14,7 @@ function inTicketGroup(t, group) {
 function queuePage() {
   const registrar = me.role === "registrar";
   $("#main").innerHTML = heading(registrar ? "Регистратура" : "Очередь на проверку", "Талоны на проверку документов") +
-    '<section class="queue-desk"><img src="./assets/reception.jpg" alt="" width="800" height="533"><div>' +
+    '<section class="queue-desk"><img src="./assets/office.webp" alt="" width="800" height="450"><div>' +
     (registrar ? '<fieldset class="purpose-pick"><legend>Цель обращения</legend>' +
       ticketPurposes.map((purpose,i) => '<label><input type="radio" name="purpose" value="'+e(purpose)+'" '+(i===0?'checked':'')+'><span>'+e(purpose)+'</span></label>').join("") +
       '</fieldset>' + btn("ticket-issue","Выдать талон","plus","primary") :
