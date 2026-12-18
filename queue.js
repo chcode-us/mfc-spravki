@@ -3,6 +3,7 @@ const ticketLabels = {
   waiting: "Ожидает", called: "У окна", accepted: "Проверка пройдена",
   correction: "Нужны исправления", cancelled: "Отменён",
 };
+const ticketIcons = {waiting:"clock-3", called:"users", accepted:"circle-check", correction:"circle-alert", cancelled:"ban"};
 const ticketPurposes = ["Первичная проверка", "Повторная проверка", "Сверка оригиналов"];
 const ticketNumber = (t) => "П-" + String(t.number).padStart(3, "0");
 let ticketRows = [], ticketRead = 0;
@@ -62,7 +63,7 @@ function renderTickets() {
     const actions = (mine ? btn("ticket-show","Бланк","printer","",t.id) : "") +
       (mine && t.status === "waiting" ? btn("ticket-cancel","Отменить","","",t.id) : "") +
       (t.id === active?.id ? btn("ticket-accepted","Проверка пройдена","check","primary",t.id) + btn("ticket-correction","Нужны исправления","","",t.id) : "");
-    return '<tr><td data-label="Талон"><strong>'+e(ticketNumber(t))+'</strong><small>'+e(dateRU(t.service_day))+' · '+e(new Date(t.created_at).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Samara"}))+'</small></td><td data-label="Цель">'+e(t.purpose)+'</td><td data-label="Статус"><span class="ticket-status '+e(t.status)+'">'+e(ticketLabels[t.status])+'</span></td><td data-label="Окно">'+e(t.desk || "—")+'</td><td data-label="Действия"><div class="actions tight">'+(actions || "—")+'</div></td></tr>';
+    return '<tr><td data-label="Талон"><strong>'+e(ticketNumber(t))+'</strong><small>'+e(dateRU(t.service_day))+' · '+e(new Date(t.created_at).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Samara"}))+'</small></td><td data-label="Цель">'+e(t.purpose)+'</td><td data-label="Статус"><span class="ticket-status '+e(t.status)+'">'+icon(ticketIcons[t.status],18)+e(ticketLabels[t.status])+'</span></td><td data-label="Окно">'+e(t.desk || "—")+'</td><td data-label="Действия"><div class="actions tight">'+(actions || "—")+'</div></td></tr>';
   }).join("") + "</tbody></table></div>" : rows.length ? empty("Подходящих талонов нет","Измените номер или выберите другой статус.") : empty("Очередь пуста","Здесь появятся выданные в регистратуре талоны.");
 }
 function ticketSlip(t) {

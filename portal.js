@@ -21,7 +21,7 @@ function signatureBlock(r) {
     return `<div>${e(office.post)}<br><strong>${e(office.head)}</strong></div>
      <div>___________________<small>Подпись</small></div>${seal}`;
   return `<div>${e(r.job)}<br><strong>${e(r.name)}</strong></div>
-    <div class="online-mark"><div>${icon("online", 25)}<strong>ПОДПИСАНО ОНЛАЙН</strong></div>
+    <div class="online-mark"><div>${printedSignatureMark}<strong>ПОДПИСАНО ОНЛАЙН</strong></div>
     <small>Визуальная отметка без ЭП</small></div>
     <div class="seal-with-time">${seal}<small>${r.id === "не присвоен" ? "Предпросмотр" : new Date(r.created).toLocaleString("ru-RU")}</small></div>`;
 }

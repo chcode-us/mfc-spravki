@@ -14,9 +14,8 @@ function showLoader(title, detail, documents = false) {
   const caption = card.querySelector("p");
   caption.textContent = detail;
   caption.hidden = !detail;
-  if (documents) {
-    card.querySelector(".load-scene").classList.add("documents");
-    card.querySelector(".load-scene img").src = "./assets/portfolio.svg";
+  if (documents && document.querySelector("header .archive-brand")) {
+    card.querySelector(".load-brand").innerHTML = brand(true);
   }
   layer.append(card);
   document.body.append(layer);
